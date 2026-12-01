@@ -93,6 +93,8 @@ export const LeadSchema = z.strictObject({
   archivedAt: isoDateTime.nullable(),
   createdAt: isoDateTime,
   updatedAt: isoDateTime,
+  /** The newest recorded change to this lead and who made it, on the list, for people who may read the audit trail (Management). Absent for everyone else and for leads with no recorded change. */
+  lastUpdate: z.strictObject({ at: isoDateTime, byMembershipId: z.string().nullable() }).optional(),
   company: relation(idName).nullable(),
   contact: relation({ id: z.string(), firstName: z.string() }).nullable(),
   leadStatus: relation({ ...idName, key: z.string() }),

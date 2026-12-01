@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   describeError,
   EmptyState,
+  CustomWhenDialog,
   Menu,
   NoAccess,
   queryKeyFor,
@@ -414,6 +415,7 @@ function Row({
   onEdit: () => void;
 }) {
   const snooze = useSnoozeTask();
+  const [customSnooze, setCustomSnooze] = useState(false);
   const done = task.status === "COMPLETED";
   const closed = !isOpen(task.status);
   const state = dueStateOf(task.dueAt, closed, now, zone);
@@ -475,7 +477,21 @@ function Row({
             trigger={<Clock size={14} aria-hidden="true" />}
             triggerClassName="fb-tk-snooze"
             align="end"
-            items={snoozes.map((s) => ({ key: s.key, label: s.label, onSelect: () => void snooze(task, s.at, s.label.toLowerCase()) }))}
+            items={[
+              ...snoozes.map((s) => ({ key: s.key, label: s.label, onSelect: () => void snooze(task, s.at, s.label.toLowerCase()) })),
+              { key: "custom", label: "Custom…", onSelect: () => setCustomSnooze(true) },
+            ]}
+          />
+        ) : null}
+        {customSnooze ? (
+          <CustomWhenDialog
+            open
+            title={`Snooze “${task.title}”`}
+            onClose={() => setCustomSnooze(false)}
+            onConfirm={(at) => {
+              setCustomSnooze(false);
+              void snooze(task, at, shortDate(at, zone));
+            }}
           />
         ) : null}
       </span>

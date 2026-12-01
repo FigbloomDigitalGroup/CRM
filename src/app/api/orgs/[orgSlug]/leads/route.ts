@@ -16,7 +16,7 @@ import { respond } from "@/api/respond";
 import { resolveRequestContext } from "@/auth/requestContext";
 import { withIdempotency } from "@/lib/idempotency";
 import { parseSort } from "@/lib/listQuery";
-import { listLeadsPage } from "@/services/leadService";
+import { lastUpdatesForLeads, listLeadsPage } from "@/services/leadService";
 import { createLeadFromForm } from "@/services/leadIntakeService";
 
 // Reference implementation of the API conventions (FIG-1014, B0.06): schemas
@@ -52,9 +52,14 @@ export async function GET(
       },
       toPageRequest(query),
     );
+    // "Last updated by": one lookup for the whole page, only for people who may read the audit trail.
+    const lastUpdates = await lastUpdatesForLeads(ctx, page.items.map((lead) => lead.id));
     return respond(ListLeadsResponseSchema, {
       ...page,
-      items: page.items.map((lead) => toLeadDto(ctx, lead)),
+      items: page.items.map((lead) => {
+        const last = lastUpdates.get(lead.id);
+        return { ...toLeadDto(ctx, lead), ...(last ? { lastUpdate: { at: last.at, byMembershipId: last.byMembershipId } } : {}) };
+      }),
     });
   });
 }

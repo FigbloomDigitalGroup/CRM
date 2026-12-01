@@ -37,6 +37,7 @@ export const GOTO: { id: string; label: string; path: string; shortcut?: string;
   { id: "tasks", label: "Tasks", path: "/tasks", shortcut: "T", allowed: (k) => any(k, "tasks.view.own", "tasks.view.all") },
   { id: "calendar", label: "Calendar", path: "/calendar", allowed: (k) => any(k, "tasks.view.own", "tasks.view.all") },
   { id: "team", label: "Team", path: "/team", allowed: (k) => canViewTeamPage(k) },
+  { id: "audit", label: "Audit history", path: "/audit", allowed: (k) => any(k, "audit.view") },
   { id: "companies", label: "Companies", path: "/companies", shortcut: "C", allowed: (k) => any(k, "companies.view") },
   { id: "contacts", label: "Contacts", path: "/contacts", allowed: (k) => any(k, "contacts.view") },
   { id: "conversations", label: "Conversations", path: "/conversations", allowed: (k) => any(k, "communications.view") },

@@ -18,6 +18,9 @@ import { DUE_COLOUR, statusTone, TEMPERATURES, TEMPERATURE_LABEL, tempTone, type
 import { Icon } from "./icons";
 import { RecordExtras } from "../extras/RecordExtras";
 import { LoaderBlock } from "../../components/loader";
+import { CUSTOM_PREFIX, TIMELINE_KEY, customTimelineDate, customTimelineLabel } from "../../../lib/timelineAnswer";
+
+const CUSTOM_CHOICE = "__custom__";
 
 interface ActivityItem {
   id: string;
@@ -53,14 +56,53 @@ const COMM_ICON: Record<string, string> = { CALL: "phone", WHATSAPP: "whatsapp",
 const COMM_LABEL: Record<string, string> = { CALL: "Call", WHATSAPP: "WhatsApp", EMAIL: "Email", MEETING: "Meeting", NOTE: "Note", OTHER: "Message" };
 const COMM_TYPES = ["CALL", "WHATSAPP", "EMAIL", "MEETING"];
 
+/** The day the follow-up, service and notes began to be recorded. Older leads keep only their last update time, never an invented history. */
+const AUDIT_HISTORY_STARTS = "30 Nov 2026";
+
 const sentence = (s: string) => s.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+const AUDIT_FIELD_LABEL: Record<string, string> = {
+  leadStatusId: "Status",
+  leadSourceId: "Source",
+  temperature: "Temperature",
+  lostReasonId: "Lost reason",
+  companyId: "Company",
+  contactId: "Contact",
+  nextFollowUpAt: "Next follow-up",
+  serviceInterestId: "Service",
+  ownerMembershipId: "Owner",
+};
+
+/** "Lead updated: Temperature Warm → Hot; Next follow-up 27 Nov 2026, 9:00 AM": what changed on the lead, for the audit history. */
+function auditText(a: AuditItem, ref: ReturnType<typeof useReference>, fmt: ReturnType<typeof useFormatters>): string {
+  const before = (a.previousValue ?? {}) as Record<string, unknown>;
+  const after = (a.newValue ?? {}) as Record<string, unknown>;
+  const changed = Object.keys({ ...before, ...after });
+  const keys = changed.filter((k) => AUDIT_FIELD_LABEL[k]);
+  const notesEdited = changed.includes("notes");
+  // Notes are long free text, so the row only says they were edited (the audit trail keeps just the start of them).
+  if (keys.length === 0) return notesEdited ? "Notes edited" : sentence(a.action);
+  const show = (k: string, v: unknown): string => {
+    if (v === null || v === undefined || v === "") return "none";
+    if (k === "leadStatusId") return ref.status(String(v))?.name ?? "changed";
+    if (k === "leadSourceId") return ref.source(String(v))?.name ?? "changed";
+    if (k === "serviceInterestId") return ref.service(String(v))?.name ?? "changed";
+    if (k === "ownerMembershipId") return ref.memberName(String(v)) ?? "a colleague";
+    if (k === "nextFollowUpAt") return `${fmt.date(String(v))}, ${fmt.time(String(v))}`;
+    if (k === "companyId" || k === "contactId" || k === "lostReasonId") return "changed";
+    return String(v);
+  };
+  const parts = keys.map((k) => `${AUDIT_FIELD_LABEL[k]} ${show(k, before[k])} → ${show(k, after[k])}`);
+  if (notesEdited) parts.push("Notes edited");
+  return `${sentence(a.action)}: ${parts.join("; ")}`;
+}
 
 /**
  * The lead page (L2, FIG-1084): the progress strip, the qualification questions for the lead's service, the next follow-up, the timeline,
  * tasks, owner and contact. A converted lead is locked, an archived lead is read-only, and a possible duplicate is only ever a warning.
  */
 export function LeadDetailScreen({ leadId }: { leadId: string }) {
-  const { orgSlug, can, membershipId } = useMember();
+  const { orgSlug, can, membershipId, timeZone } = useMember();
   const api = useApi();
   const toast = useToast();
   const undoable = useUndoable();
@@ -102,6 +144,16 @@ export function LeadDetailScreen({ leadId }: { leadId: string }) {
   // Answers are written one at a time: two answers saved at once would each read the old set on the server and the later write would drop the earlier.
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  // "When do they want it?" > Custom date: chosen but no date typed yet, and the message for a date in the past.
+  const [pickingCustom, setPickingCustom] = useState(false);
+  const [customError, setCustomError] = useState<string | null>(null);
+  const todayInZone = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat("en-CA", { timeZone: timeZone || undefined, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }, [timeZone]);
   useEffect(() => {
     if (!qual) return;
     const sig = `${qual.leadId}:${qual.questions.map((q) => q.key).join(",")}`;
@@ -226,9 +278,10 @@ export function LeadDetailScreen({ leadId }: { leadId: string }) {
       id: `a-${a.id}`,
       icon: a.action.includes("assign") ? "user" : a.action.includes("status") || a.action.includes("updated") ? "swap" : "zap",
       kind: "sys",
-      text: sentence(a.action),
+      text: auditText(a, ref, fmt),
       by: ref.memberName(a.actorMembershipId) ?? "Figbloom automation",
-      when: fmt.when(a.createdAt),
+      // The exact date and time, with the year, in the person's own time zone.
+      when: `${fmt.date(a.createdAt)}, ${fmt.time(a.createdAt)}`,
       at: new Date(a.createdAt).getTime(),
     }));
     // The lead's tasks sit on the timeline once, with their status: open ones at their due time, finished ones when they were completed.
@@ -241,6 +294,14 @@ export function LeadDetailScreen({ leadId }: { leadId: string }) {
     const rows = tl === "comms" ? acts.filter((r) => r.kind === "comm") : tl === "audit" ? audits : [...acts, ...taskRows, ...audits];
     return rows.sort((a, b) => b.at - a.at);
   }, [activitiesQ.data, auditQ.data, tasksQ.data, tl, ref, fmt]);
+
+  // "Last updated 26 Nov 2026, 3:14 PM by Ruth": the lead's own update time, and who made the newest change in the audit history.
+  const lastUpdated = useMemo(() => {
+    const at = (lead as { updatedAt?: string } | undefined)?.updatedAt;
+    if (!at) return null;
+    const newest = [...((auditQ.data ?? []) as unknown as AuditItem[])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+    return { when: `${fmt.date(at)}, ${fmt.time(at)}`, by: newest ? (ref.memberName(newest.actorMembershipId) ?? "Figbloom automation") : null };
+  }, [lead, auditQ.data, ref, fmt]);
 
   if (leadQ.isLoading) return <LoaderBlock label="Loading the lead" />;
   if (leadQ.isError) {
@@ -489,6 +550,75 @@ export function LeadDetailScreen({ leadId }: { leadId: string }) {
                     {q.requiredOnQualify ? <span className="fb-ld-req" title="Needed before this lead can be Qualified"> *</span> : null}
                   </span>
                 );
+                if (q.fieldType === "SELECT" && q.key === TIMELINE_KEY) {
+                  // "When do they want it?" also offers Custom: a chosen date, saved as custom:YYYY-MM-DD.
+                  const savedDate = customTimelineDate(v);
+                  const custom = pickingCustom || savedDate !== null;
+                  const dateText = savedDate ?? "";
+                  const past = dateText !== "" && dateText < todayInZone;
+                  return (
+                    <div key={q.key} className="fb-ld-field">
+                      <label htmlFor={id}>
+                        {label}
+                        <select
+                          id={id}
+                          className="fb-ld-select"
+                          value={custom ? CUSTOM_CHOICE : String(v)}
+                          disabled={ro}
+                          aria-invalid={missing ? true : undefined}
+                          onChange={(e) => {
+                            if (e.target.value === CUSTOM_CHOICE) {
+                              setPickingCustom(true);
+                              return;
+                            }
+                            setPickingCustom(false);
+                            answer(q.key, e.target.value);
+                          }}
+                        >
+                          <option value="">Choose…</option>
+                          {q.options.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                          <option value={CUSTOM_CHOICE}>Custom date…</option>
+                        </select>
+                      </label>
+                      {custom ? (
+                        <>
+                          <input
+                            className="fb-ld-input"
+                            type="date"
+                            aria-label="Custom date"
+                            min={todayInZone}
+                            value={dateText}
+                            readOnly={ro}
+                            aria-invalid={past ? true : undefined}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              if (next === "") return;
+                              if (next < todayInZone) {
+                                setCustomError("Pick today or a later date.");
+                                return;
+                              }
+                              setCustomError(null);
+                              answer(q.key, `${CUSTOM_PREFIX}${next}`);
+                            }}
+                          />
+                          {customError ? (
+                            <span className="fb-ld-help" role="alert">
+                              {customError}
+                            </span>
+                          ) : savedDate ? (
+                            <span className="fb-ld-help">{customTimelineLabel(v)}</span>
+                          ) : null}
+                        </>
+                      ) : q.helpText ? (
+                        <span className="fb-ld-help">{String(q.helpText)}</span>
+                      ) : null}
+                    </div>
+                  );
+                }
                 if (q.fieldType === "SELECT")
                   return (
                     <label key={q.key} className="fb-ld-field" htmlFor={id}>
@@ -586,6 +716,18 @@ export function LeadDetailScreen({ leadId }: { leadId: string }) {
                 </div>
               ) : null}
             </div>
+            {canAudit && lastUpdated ? (
+              <div className="fb-ld-tl__last" data-testid="lead-last-updated">
+                Last updated {lastUpdated.when}
+                {lastUpdated.by ? ` by ${lastUpdated.by}` : " (no recorded change by a person yet)"}
+              </div>
+            ) : null}
+            {canAudit && tl === "audit" ? (
+              <div className="fb-ld-tl__last" data-testid="lead-history-starts">
+                Changes to the follow-up date, service and notes are recorded from {AUDIT_HISTORY_STARTS}. Edits made before then were not kept.{" "}
+                <Link href={`/o/${orgSlug}/audit?entityType=Lead&entityId=${leadId}`} data-testid="lead-full-history">See full history</Link>
+              </div>
+            ) : null}
             <div className="fb-ld-tl__list">
               {timeline.map((a) => (
                 <div key={a.id} className="fb-ld-tl__item">

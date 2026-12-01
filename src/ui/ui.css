@@ -24,6 +24,7 @@
 @import "./screens/commercial/commercial.css";
 @import "./screens/settingsplus/settingsplus.css";
 @import "./screens/team/team.css";
+@import "./screens/audit/audit.css";
 @import "./screens/roles/roles.css";
 /*
  * The design system's one stylesheet for the authenticated app (F1.01, F1.02).

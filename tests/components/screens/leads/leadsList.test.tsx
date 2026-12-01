@@ -20,7 +20,7 @@ describe("the Leads list, as Sales", () => {
     expect(await screen.findByRole("link", { name: "Wafula Ltd" })).toHaveAttribute("href", "/o/figbloom/leads/l1");
     expect(await screen.findByText(/My leads · 2/)).toBeInTheDocument(); // the counts load after the rows
     expect(screen.getByText("You can edit, convert and archive leads you own. Reassigning is Management only.")).toBeInTheDocument();
-    for (const h of ["Company / contact", "Status", "Temperature", "Source", "Service", "Next follow-up", "Owner", "Actions"]) expect(screen.getByRole("columnheader", { name: new RegExp(h) })).toBeInTheDocument();
+    for (const h of ["Company / contact", "Status", "Temperature", "Source", "Service", "Next follow-up", "Owner", "Last updated", "Actions"]) expect(screen.getByRole("columnheader", { name: new RegExp(h) })).toBeInTheDocument();
     // Sales cannot reassign: the owner is text with the lock and the reason, not a select.
     expect(screen.queryByRole("combobox", { name: /Owner of/ })).toBeNull();
     expect(screen.getAllByText("Only Management can reassign leads").length).toBeGreaterThan(0);
@@ -85,6 +85,15 @@ describe("the Leads list, as Sales", () => {
 
 describe("the Leads list, as Management", () => {
   const mgmt = { keys: MGMT_KEYS, roleName: "Management", membershipId: "m-mgmt" };
+
+  it("shows who made the newest change next to when, and only the time for a lead with no recorded change", async () => {
+    const withLast = leadRow({ id: "l1", lastUpdate: { at: "2026-10-02T10:00:00.000Z", byMembershipId: "m-sales" } });
+    const without = leadRow({ id: "l2", company: { id: "co-2", name: "Twiga Foods" } });
+    renderScreen(<LeadsScreen />, { ...mgmt, handlers: { listLeads: page([withLast, without]), getLeadsPool: page([]) } });
+    await screen.findByRole("link", { name: "Wafula Ltd" });
+    expect(await screen.findByText(/ · Dev Sales$/)).toBeInTheDocument();
+    expect(screen.getAllByText(/ · Dev Sales$/)).toHaveLength(1);
+  });
 
   it("sees every lead, can reassign from the row, and gets bulk actions with Archive and Export selected", async () => {
     const user = userEvent.setup();

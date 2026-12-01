@@ -27,6 +27,7 @@ import {
   FileText,
   ClipboardList,
   Share2,
+  History,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -59,6 +60,7 @@ const ICONS: Record<NavIcon, ReactNode> = {
   preferences: <Settings2 size={18} />,
   settings: <Settings size={18} />,
   social: <Share2 size={18} />,
+  audit: <History size={18} />,
 };
 
 export const SIDEBAR_DEVICE_KEY = "figbloom-sidebar-collapsed";

@@ -49,10 +49,42 @@ export interface PendingInput {
   detail: Prisma.InputJsonValue | null;
 }
 
-export function addPending(input: PendingInput) {
+export function addPending(input: PendingInput, dispatchedAt?: Date) {
   const { detail, ...rest } = input;
   return withOrgContext(input.organizationId, (tx) =>
-    tx.teamActivityPending.create({ data: { ...rest, ...(detail === null ? {} : { detail }) } }),
+    tx.teamActivityPending.create({ data: { ...rest, ...(dispatchedAt ? { dispatchedAt } : {}), ...(detail === null ? {} : { detail }) } }),
+  );
+}
+
+export interface RecentPendingRow {
+  id: string;
+  recipientMembershipId: string;
+  dispatchedAt: Date | null;
+  detail: unknown;
+}
+
+/**
+ * Rows for the same event, person who did it and record, since `since`, for the given recipients. Used to merge repeated edits of one
+ * record into one notification: a row still held is updated, a row already sent (or its marker) means "already told them".
+ */
+export function findRecentPending(
+  organizationId: string,
+  recipientMembershipIds: string[],
+  match: { eventKey: string; actorMembershipId: string | null; entityType: string; entityId: string },
+  since: Date,
+): Promise<RecentPendingRow[]> {
+  return withOrgContext(organizationId, (tx) =>
+    tx.teamActivityPending.findMany({
+      where: { organizationId, recipientMembershipId: { in: recipientMembershipIds }, createdAt: { gte: since }, ...match },
+      select: { id: true, recipientMembershipId: true, dispatchedAt: true, detail: true },
+    }),
+  );
+}
+
+/** Replaces the detail of a row that is still held (never one that was already sent). */
+export function updateHeldDetail(organizationId: string, id: string, detail: Prisma.InputJsonValue) {
+  return withOrgContext(organizationId, (tx) =>
+    tx.teamActivityPending.updateMany({ where: { organizationId, id, dispatchedAt: null }, data: { detail } }),
   );
 }
 

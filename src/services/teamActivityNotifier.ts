@@ -7,6 +7,7 @@ import {
   TEAM_ACTIVITY_DEFAULT_CHANNELS,
   TEAM_ACTIVITY_HOURLY_CAP,
   TEAM_EVENT_DEFS,
+  COALESCE_WINDOW_MS,
   composeText,
   digestDueAt,
   findTeamEventDef,
@@ -25,7 +26,9 @@ import {
   addPending,
   countTeamNotificationsSince,
   deleteDispatchedBefore,
+  findRecentPending,
   listTeamPreferences,
+  updateHeldDetail,
   listUndispatched,
   markDispatched,
   readPrefsAndQueue,
@@ -73,6 +76,8 @@ export interface TeamActivityEvent {
   /** Route under the organisation, such as `deals/123`; `/o/<slug>/` and the base URL are added. */
   route: string;
   detail?: TeamItem["detail"];
+  /** Merge repeated edits of this record by this person (within `COALESCE_WINDOW_MS`) into one notification. Used by the audit-driven events. */
+  coalesce?: boolean;
 }
 
 interface Recipient {
@@ -98,6 +103,15 @@ function effectivePref(rows: TeamPreferenceRow[], membershipId: string, eventKey
     : { ...TEAM_ACTIVITY_DEFAULT_CHANNELS, mode };
 }
 
+/** A held row takes the newest headline and time, and keeps each distinct change once ("Temperature Warm → Hot; Status Contacted"). */
+function mergeDetail(existing: unknown, incoming: TeamItem["detail"] | undefined, mode: DeliveryMode): Prisma.InputJsonValue {
+  const old = (existing && typeof existing === "object" ? (existing as Record<string, unknown>) : {}) as Record<string, unknown>;
+  const parts = new Set<string>();
+  for (const s of [old.summary, incoming?.summary]) if (typeof s === "string") for (const p of s.split("; ")) if (p.trim()) parts.add(p.trim());
+  const merged = { ...old, ...(incoming ?? {}), summary: [...parts].slice(0, 6).join("; "), mode };
+  return merged as Prisma.InputJsonValue;
+}
+
 /** Every active Management member of the organisation except the actor. Other roles and other organisations are never listed. */
 export async function managementRecipients(organizationId: string, exceptMembershipId: string | null): Promise<Recipient[]> {
   const members = await adminDb.membership.findMany({
@@ -116,6 +130,17 @@ async function actorName(organizationId: string, membershipId: string | null): P
   return m?.user.name ?? "Someone";
 }
 
+/** "30 Nov 2026, 2:59 PM": the format the Audit history page uses for its When column. */
+async function exactTime(iso: string, timeZone: string): Promise<string | null> {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone }).format(d).replace(/\s(am|pm)$/i, (m) => m.toUpperCase());
+  } catch {
+    return null;
+  }
+}
+
 /** Writes the in-app notification and queues the email and push for one group, for one recipient. */
 async function deliverGroup(
   organizationId: string,
@@ -130,8 +155,10 @@ async function deliverGroup(
   const composed = composeText(group, name, { canSeeValue: recipient.canSeeValue, window });
   const viewer = { permissionKeys: recipient.permissionKeys };
   const title = textForViewer(viewer, composed.title);
-  const body = textForViewer(viewer, composed.body);
   const single = group.items.length === 1 ? group.items[0]! : null;
+  // One change: the exact time, in the recipient's own time zone, so it reads the same as the Audit history row.
+  const at = single?.detail?.at ? await exactTime(single.detail.at, await memberTimeZone(organizationId, recipient.membershipId)) : null;
+  const body = textForViewer(viewer, at ? `${composed.body} · ${at}` : composed.body);
   let path = single?.path;
   if (!path) {
     const org = await adminDb.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { slug: true } });
@@ -198,6 +225,18 @@ export async function emitTeamActivity(event: TeamActivityEvent, now: Date = new
       detail: { ...(event.detail ?? {}), mode } as Prisma.InputJsonValue,
     });
 
+    // Repeated edits of one record by one person: a row still held takes the newest wording; a row already sent (or its marker) means
+    // the person was told a moment ago, so nothing more goes out for this edit.
+    const recentByRecipient = new Map<string, { id: string; dispatchedAt: Date | null; detail: unknown }>();
+    if (event.coalesce) {
+      const since = new Date(now.getTime() - COALESCE_WINDOW_MS);
+      for (const r of await findRecentPending(event.organizationId, recipients.map((x) => x.membershipId), { eventKey: event.eventKey, actorMembershipId: event.actorMembershipId, entityType: event.entityType, entityId: event.entityId }, since)) {
+        const existing = recentByRecipient.get(r.recipientMembershipId);
+        if (!existing || (existing.dispatchedAt && !r.dispatchedAt)) recentByRecipient.set(r.recipientMembershipId, r);
+      }
+    }
+    const merges: { id: string; detail: Prisma.InputJsonValue }[] = [];
+
     // One transaction reads the preferences and queues everything bound for a digest; only instant recipients need more work.
     const instant = await readPrefsAndQueue(event.organizationId, recipients.map((r) => r.membershipId), (prefs) => {
       const rows: PendingInput[] = [];
@@ -205,14 +244,22 @@ export async function emitTeamActivity(event: TeamActivityEvent, now: Date = new
       for (const recipient of recipients) {
         const pref = effectivePref(prefs, recipient.membershipId, event.eventKey);
         if (!pref.inApp && !pref.email && !pref.push) continue; // switched off for this person only
+        const recent = recentByRecipient.get(recipient.membershipId);
+        if (recent) {
+          if (!recent.dispatchedAt) merges.push({ id: recent.id, detail: mergeDetail(recent.detail, event.detail, pref.mode) });
+          continue; // merged into the held row, or already told
+        }
         if (pref.mode === "INSTANT") now_.push({ recipient, pref });
         else rows.push(held(recipient.membershipId, pref.mode));
       }
       return { rows, result: now_ };
     });
+    for (const m of merges) await updateHeldDetail(event.organizationId, m.id, m.detail);
 
     for (const { recipient, pref } of instant) {
       try {
+        // The marker that lets the next edit of this record inside the window be recognised as already announced.
+        if (event.coalesce) await addPending(held(recipient.membershipId, "INSTANT"), now);
         const sent = await countTeamNotificationsSince(event.organizationId, recipient.membershipId, new Date(now.getTime() - HOUR_MS));
         if (isOverRateCap(sent, TEAM_ACTIVITY_HOURLY_CAP)) {
           await addPending(held(recipient.membershipId, "HOURLY")); // the per-person cap: the rest wait for the digest

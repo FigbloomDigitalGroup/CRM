@@ -14,6 +14,12 @@ To change the API on purpose:
 A change that removes or renames a path, field or enum value, narrows what a role may do, or makes an optional field required is **breaking** and
 needs a new major version (`API_VERSION` in `src/api/openapi.ts`). Additions are minor. Wording-only and documentation changes are patches.
 
+## 1.1.0, addendum — lead "last updated by" on the leads list (30 Nov 2026)
+
+contract-hash: 34c1a09fec6ee2412911369fc5ab1626614282b678ff9e0124b93bf6307e7734
+
+Additive, not breaking. Each lead on `GET /orgs/{org}/leads` may carry a new optional field `lastUpdate: { at, byMembershipId | null }`: the newest recorded change to that lead and who made it. It is filled with one lookup per page and only for callers with `audit.view` (Management); everyone else, and any lead with no recorded change, simply has no `lastUpdate`. No path, other field or enum changed. The lead audit trail also now records edits to a lead's notes (the first 200 characters of the before and after text only), the next follow-up date and the service; earlier edits to those fields were not recorded and are not back-filled.
+
 ## 1.1.0, addendum — roles brought forward from V2 (25 Nov 2026)
 
 contract-hash: ec13a6f26ccc9082de47a9f462af57dc02749d0d359ae280beb6e9036c006442
