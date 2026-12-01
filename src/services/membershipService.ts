@@ -229,6 +229,21 @@ export async function resendInvite(
   );
 }
 
+/**
+ * A member who moves to another role gets that role's home and full sidebar. Their own record (leads, deals, tasks, notes) stays on the same
+ * membership, so it moves with them; what is cleared is only the layout choices made for the old role: pages hidden from the sidebar and a
+ * saved start page. Colours, density, formats and notification choices are kept.
+ */
+async function resetPersonalLayoutForNewRole(organizationId: string, membershipId: string): Promise<void> {
+  const row = await adminDb.userPreference.findFirst({ where: { organizationId, membershipId } });
+  if (!row) return;
+  const sidebar = row.sidebar && typeof row.sidebar === "object" && !Array.isArray(row.sidebar) ? (row.sidebar as Record<string, unknown>) : {};
+  await adminDb.userPreference.update({
+    where: { id: row.id },
+    data: { startPage: null, sidebar: { ...sidebar, hidden: [] } },
+  });
+}
+
 export async function changeMemberRole(
   ctx: AuthContext,
   membershipId: string,
@@ -260,6 +275,7 @@ export async function changeMemberRole(
 
   const previousRoleKey = membership.role.key;
   const updated = await setMembershipRole(membershipId, role.id);
+  if (previousRoleKey !== role.key) await resetPersonalLayoutForNewRole(ctx.organizationId, membershipId);
 
   await recordAuditEvent({
     organizationId: ctx.organizationId,

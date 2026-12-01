@@ -249,10 +249,36 @@ export async function getLead(ctx: AuthContext, leadId: string) {
   return loadOwnedLead(ctx, leadId);
 }
 
+/** Saves the phone shown on a lead: the lead's contact when it has one, else its company. Audited on the lead (before and after). */
+async function updateLeadPhone(
+  ctx: AuthContext,
+  lead: { id: string; contactId: string | null; companyId: string | null; contact?: { phone: string | null } | null; company?: { phone: string | null } | null },
+  phone: string | null,
+) {
+  const before = lead.contact?.phone ?? lead.company?.phone ?? null;
+  if ((before ?? null) === phone) return;
+  if (lead.contactId) {
+    await adminDb.contact.updateMany({ where: { id: lead.contactId, organizationId: ctx.organizationId }, data: { phone } });
+  } else if (lead.companyId) {
+    await adminDb.company.updateMany({ where: { id: lead.companyId, organizationId: ctx.organizationId }, data: { phone } });
+  } else {
+    throw new ValidationError("This lead has no person or company to keep a phone number on.", [{ path: "phone", message: "Add a contact first." }]);
+  }
+  await recordAuditEvent({
+    organizationId: ctx.organizationId,
+    actorMembershipId: ctx.membershipId,
+    action: "lead.updated",
+    entityType: "Lead",
+    entityId: lead.id,
+    previousValue: { phone: before },
+    newValue: { phone },
+  });
+}
+
 export async function updateLead(
   ctx: AuthContext,
   leadId: string,
-  rawInput: Omit<UpdateLeadInput, "nextFollowUpAt"> & { nextFollowUpAt?: Date | string | null },
+  rawInput: Omit<UpdateLeadInput, "nextFollowUpAt"> & { nextFollowUpAt?: Date | string | null; phone?: string | null },
 ) {
   const input = rawInput as UpdateLeadInput;
   if (rawInput.nextFollowUpAt !== undefined) {
@@ -277,8 +303,12 @@ export async function updateLead(
   // here means no caller can smuggle it in through a widened payload.
   const data = { ...input } as UpdateLeadInput & {
     ownerMembershipId?: unknown;
+    phone?: unknown;
   };
   delete data.ownerMembershipId;
+  // The phone number is not a column on the lead: it belongs to the person (or the company) behind it. Whoever may edit the lead may correct it.
+  const newPhone = rawInput.phone === undefined ? undefined : (rawInput.phone ?? "").trim() || null;
+  delete data.phone;
   let becomingQualified = false;
 
   if (data.leadStatusId !== undefined && data.leadStatusId !== lead.leadStatusId) {
@@ -343,6 +373,7 @@ export async function updateLead(
       ? async (tx) => void (await applyLeadFollowUp(tx, { organizationId: ctx.organizationId, actorMembershipId: ctx.membershipId, leadId, nextFollowUpAt: data.nextFollowUpAt ?? null, assigneeMembershipId: followUpAssignee }))
       : undefined,
   );
+  if (newPhone !== undefined) await updateLeadPhone(ctx, lead, newPhone);
   await recordQualificationChange(ctx, leadId, qualification.changes);
   if (custom) await auditCustomFieldChanges(ctx, "Lead", leadId, custom.changes);
   await rescoreLeadQuietly(ctx.organizationId, leadId);

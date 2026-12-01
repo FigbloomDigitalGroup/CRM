@@ -58,6 +58,7 @@ export function LeadDrawer({ leadId, onClose, onSaved }: { leadId?: string; onCl
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const canAssign = can("leads.assign");
+  const initialPhone = detail ? (((contactOf(detail)?.phone as string | null) ?? (detail.company?.phone as string | null) ?? "").trim()) : "";
 
   useEffect(() => {
     if (!detail || loadedFor === detail.id) return;
@@ -139,6 +140,7 @@ export function LeadDrawer({ leadId, onClose, onSaved }: { leadId?: string; onCl
             temperature: f.temp,
             nextFollowUpAt: f.nextStr || null,
             notes: f.notes.trim() || null,
+            ...(f.phone.trim() !== initialPhone ? { phone: f.phone.trim() || null } : {}),
           },
         });
         if (canAssign && f.ownerId && f.ownerId !== detail?.ownerMembershipId) {
@@ -264,7 +266,7 @@ export function LeadDrawer({ leadId, onClose, onSaved }: { leadId?: string; onCl
       <div className="fb-ld-twocol">
         <label className="fb-ld-field">
           <span>Phone</span>
-          <input className="fb-ld-input" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="+254 7…" disabled={editing} inputMode="tel" />
+          <input className="fb-ld-input" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="+254 7…" inputMode="tel" maxLength={40} />
         </label>
         <label className="fb-ld-field">
           <span>Source</span>

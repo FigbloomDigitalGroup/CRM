@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { adminDb } from "../src/db/adminClient";
 import { resolveActiveMembership } from "../src/repositories/memberships";
 import { changeMemberRole } from "../src/services/membershipService";
 import { createTestContext, createTestMembership, createTestOrganization } from "./helpers/fixtures";
@@ -29,6 +30,22 @@ describe("role switch: Sales to Marketing and back", () => {
     const back = (await resolveActiveMembership(user.id, org.id))!;
     expect(back.permissionKeys).toEqual(expect.arrayContaining(["deals.edit.own", "invoices.create"]));
     expect(back.permissionKeys).not.toContain("social.view");
+  });
+
+  it("clears the sidebar pages and start page chosen for the old role, and keeps the rest of the member's preferences and records", async () => {
+    const org = await createTestOrganization("RoleSwitchPrefs");
+    const admin = await createTestContext(org.id, "MANAGEMENT");
+    const { membership } = await createTestMembership(org.id, "SALES", "prefs.person");
+    await adminDb.userPreference.create({
+      data: { organizationId: org.id, membershipId: membership.id, startPage: "leads", density: "COMPACT", sidebar: { collapsed: true, hidden: ["deals", "social-inbox"] } },
+    });
+
+    await changeMemberRole(admin, membership.id, "MARKETING");
+
+    const row = await adminDb.userPreference.findFirstOrThrow({ where: { organizationId: org.id, membershipId: membership.id } });
+    expect(row.startPage).toBeNull();
+    expect(row.sidebar).toEqual({ collapsed: true, hidden: [] });
+    expect(row.density).toBe("COMPACT");
   });
 
   it("is refused to a Sales member, who cannot assign roles", async () => {

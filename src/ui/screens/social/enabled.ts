@@ -1,5 +1,6 @@
 /**
- * The Social screens run on demo data (`./demo/`), so they exist only where `DEMO_SCREENS=true` (`npm run preview` sets it). Production and CI builds
- * return 404 for the route and draw no sidebar link. Remove this gate when the screens are wired to the connector API (S2, S3).
+ * The Social screens (Overview, Unified inbox, Publishing, Campaigns, Analytics) are open to everyone who holds `social.view` (the Marketing role
+ * and Management); every page and the sidebar group follow that permission, not a switch. They still read demo data (`./demo/`) until they are
+ * wired to the connector API (S2, S3), so nothing here touches a real social account.
  */
-export const socialScreensEnabled = (): boolean => process.env.DEMO_SCREENS === "true";
+export const socialScreensEnabled = (): boolean => true;
