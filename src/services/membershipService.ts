@@ -18,6 +18,7 @@ import { inviteUrlFor } from "../auth/inviteLinks";
 import { generateInviteToken } from "../auth/membershipInvite";
 import { revokeSessionsForUser } from "../auth/session";
 import { adminDb } from "../db/adminClient";
+import { withOrgContext } from "../db/orgScopedClient";
 import { assertSeatAvailable } from "./orgLimitService";
 import { recordAuditEvent } from "../repositories/auditEvents";
 import {
@@ -235,12 +236,11 @@ export async function resendInvite(
  * saved start page. Colours, density, formats and notification choices are kept.
  */
 async function resetPersonalLayoutForNewRole(organizationId: string, membershipId: string): Promise<void> {
-  const row = await adminDb.userPreference.findFirst({ where: { organizationId, membershipId } });
-  if (!row) return;
-  const sidebar = row.sidebar && typeof row.sidebar === "object" && !Array.isArray(row.sidebar) ? (row.sidebar as Record<string, unknown>) : {};
-  await adminDb.userPreference.update({
-    where: { id: row.id },
-    data: { startPage: null, sidebar: { ...sidebar, hidden: [] } },
+  await withOrgContext(organizationId, async (tx) => {
+    const row = await tx.userPreference.findFirst({ where: { organizationId, membershipId } });
+    if (!row) return;
+    const sidebar = row.sidebar && typeof row.sidebar === "object" && !Array.isArray(row.sidebar) ? (row.sidebar as Record<string, unknown>) : {};
+    await tx.userPreference.update({ where: { id: row.id }, data: { startPage: null, sidebar: { ...sidebar, hidden: [] } } });
   });
 }
 

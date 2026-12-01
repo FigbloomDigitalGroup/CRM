@@ -3124,6 +3124,17 @@
             "string",
             "null"
           ]
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }

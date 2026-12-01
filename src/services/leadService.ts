@@ -17,6 +17,7 @@ import {
 import { NotFoundError, ValidationError } from "../auth/errors";
 import { assertRecordVisible } from "../auth/visibility";
 import { adminDb } from "../db/adminClient";
+import { withOrgContext } from "../db/orgScopedClient";
 import { latestAuditEventsForEntities, recordAuditEvent } from "../repositories/auditEvents";
 import { emitWebhookEvent } from "./webhookService";
 import {
@@ -258,9 +259,11 @@ async function updateLeadPhone(
   const before = lead.contact?.phone ?? lead.company?.phone ?? null;
   if ((before ?? null) === phone) return;
   if (lead.contactId) {
-    await adminDb.contact.updateMany({ where: { id: lead.contactId, organizationId: ctx.organizationId }, data: { phone } });
+    const contactId = lead.contactId;
+    await withOrgContext(ctx.organizationId, (tx) => tx.contact.updateMany({ where: { id: contactId, organizationId: ctx.organizationId }, data: { phone } }));
   } else if (lead.companyId) {
-    await adminDb.company.updateMany({ where: { id: lead.companyId, organizationId: ctx.organizationId }, data: { phone } });
+    const companyId = lead.companyId;
+    await withOrgContext(ctx.organizationId, (tx) => tx.company.updateMany({ where: { id: companyId, organizationId: ctx.organizationId }, data: { phone } }));
   } else {
     throw new ValidationError("This lead has no person or company to keep a phone number on.", [{ path: "phone", message: "Add a contact first." }]);
   }
