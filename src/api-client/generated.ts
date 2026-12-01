@@ -6696,6 +6696,7 @@ export interface Operations {
       lostReasonId?: string | null;
       nextFollowUpAt?: string | unknown | null;
       notes?: string | null;
+      phone?: string | null;
     };
     response: {
       id: string;

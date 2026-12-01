@@ -18,6 +18,8 @@ needs a new major version (`API_VERSION` in `src/api/openapi.ts`). Additions are
 
 `PATCH /leads/{leadId}` accepts an optional `phone` (string up to 40 characters, or null to clear). It is saved on the lead's contact, or on its company when there is no contact, by anyone who may edit the lead, and recorded in the audit trail. Additive; nothing else changed.
 
+contract-hash: e74a1ff7c4447030f8bf950e81df4ac096cc23ffc8541a04c61d10ccad200e56
+
 ## 1.1.0, addendum — lead "last updated by" on the leads list (30 Nov 2026)
 
 contract-hash: 34c1a09fec6ee2412911369fc5ab1626614282b678ff9e0124b93bf6307e7734
