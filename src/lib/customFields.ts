@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ValidationIssue } from "../auth/errors";
+import { TIMELINE_KEY, isCustomTimelineAnswer } from "./timelineAnswer";
 
 /**
  * Custom field values, validated against an organisation's definitions
@@ -67,7 +68,9 @@ export function schemaForField(def: FieldDefinition): z.ZodType<FieldValue | nul
       break;
     case "SELECT": {
       const allowed = optionsOf(def).map((o) => o.value);
-      inner = z.string().refine((s) => allowed.includes(s), `Choose one of: ${allowed.join(", ") || "(no options defined)"}.`);
+      // "When do they want it?" also takes a chosen date, saved as custom:YYYY-MM-DD (see timelineAnswer.ts); no other question does.
+      const takesDate = def.key === TIMELINE_KEY;
+      inner = z.string().refine((s) => allowed.includes(s) || (takesDate && isCustomTimelineAnswer(s)), `Choose one of: ${allowed.join(", ") || "(no options defined)"}${takesDate ? ", or a custom date" : ""}.`);
       break;
     }
     case "MULTISELECT": {

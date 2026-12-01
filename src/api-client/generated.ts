@@ -6459,6 +6459,10 @@ export interface Operations {
         archivedAt: string | null;
         createdAt: string;
         updatedAt: string;
+        lastUpdate?: {
+          at: string;
+          byMembershipId: string | null;
+        };
         company: {
           id: string;
           name: string;

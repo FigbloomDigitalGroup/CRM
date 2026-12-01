@@ -17,6 +17,28 @@ deal, sets a discount or approves anything (CLAUDE.md rule 9; a test checks the 
 | `DISCOUNT_REQUESTED` | A quote discount above the approval limit is sent for approval | instant |
 | `NOTE_ADDED` | A note is added to a lead, from the Conversation or from the key notes preview (FIG-1678). The note text is never put in the alert | hourly digest |
 
+**Driven by the audit trail (30 Nov 2026).** These four are not called by the services: `recordAuditEvent` (`src/repositories/auditEvents.ts`)
+calls `notifyFromAuditEvent` (`src/services/auditNotifier.ts`) after it writes a row, so the alert and the row on the Audit history
+page are the same event, and the alert text is made by the Audit history page's own wording functions (`src/ui/screens/audit/model.ts`:
+`actionLabel`, `changesOf`, `changeText`), so the two cannot disagree. Management does not see a change in one place and miss it in the other.
+
+| Event key | Audit actions | When | Default delivery |
+|---|---|---|---|
+| `LEAD_UPDATED` | `lead.updated`, `lead.owner_reassigned`, `lead.archived`, `lead.restored` | A lead's status, temperature, owner, follow-up date, service, notes or other tracked field changes, or it is archived or restored | hourly digest |
+| `DEAL_UPDATED` | `deal.moved`, `deal.updated`, `deal.owner_reassigned` | A deal moves stage or is edited. Won and Lost stay with `DEAL_CLOSED`. No amounts: a changed value reads "Value updated" | hourly digest |
+| `TASK_ACTIVITY` | `task.created`, `task.completed`, `task.reassigned` (new audit events, written by `taskService`) | A task is added, completed or reassigned | hourly digest |
+| `QUOTE_ACTIVITY` | `quote.sent`, `quote.resent`, `quote.accepted`, `quote.declined` | A quote is sent or the client's answer is recorded. No amounts | instant |
+
+Wording: "Ruth updated lead: Acme Ltd" with the changes underneath ("Temperature Warm → Hot; Next follow-up 27 Nov 2026, 9:00 AM → 3 Dec 2026, 9:00 AM")
+and the exact time in the reader's own time zone ("... · 30 Nov 2026, 2:59 PM"), then a link to the record. The Audit history page shows the same
+record with `?entityType=...&entityId=...`, so the alert and the row are found from each other. Never alerted: sign-in, sign-out and every other
+auth or session event, payments, invoices, settings, and anything with no person behind it (`NEVER` and `RULES` in `auditNotifier.ts`).
+
+**Repeated edits are one alert.** Edits of one record by one person for one event inside 5 minutes (`COALESCE_WINDOW_MS`) are merged: a
+held digest row takes the newest wording and keeps every distinct change (up to six); an instant recipient who was already told is not told
+again. A bulk change of many records still reads as one grouped digest line per person ("Ruth updated 12 leads in the last hour").
+A lead made with an owner other than its creator writes an owner change marked `metadata.on = "create"`; the "added a lead" alert covers it.
+
 Not built, so nothing is sent for them (the helper is ready for each): security events (P2-02), a new custom service (P2-12),
 a Head of Sales grant and Head of Sales as an extra recipient for sales events (P2-14). To add one: add the event to
 `TEAM_EVENT_DEFS` in `src/notifications/teamActivity.ts` and call `emitTeamActivity`; preferences, grouping, digests and masking apply.
@@ -61,5 +83,6 @@ The mode of a held item is stored in its `detail` JSON.
 
 ## Tests
 
+`tests/auditNotifications.test.ts` (which audit events alert, auth never, the wording and time, merged repeats, cross-organisation, per-person off switch, no money in a deal alert, tasks), 
 `tests/teamActivityPure.test.ts` (grouping, wording, masking in the text, digest timing, cap, rule 9) and
 `tests/teamActivityNotifications.test.ts` (each event through the real services, digest and job, preferences, cross-organisation). Journey: `e2e/team-activity.spec.ts` (written, not run in this session).

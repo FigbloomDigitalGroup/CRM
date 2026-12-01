@@ -17,7 +17,7 @@ import {
 import { NotFoundError, ValidationError } from "../auth/errors";
 import { assertRecordVisible } from "../auth/visibility";
 import { adminDb } from "../db/adminClient";
-import { recordAuditEvent } from "../repositories/auditEvents";
+import { latestAuditEventsForEntities, recordAuditEvent } from "../repositories/auditEvents";
 import { emitWebhookEvent } from "./webhookService";
 import {
   convertLeadToDeal,
@@ -62,7 +62,21 @@ const AUDITED_LEAD_FIELDS = [
   "lostReasonId",
   "companyId",
   "contactId",
+  // Management can see when the follow-up date, the service or the notes were changed, and by whom.
+  "nextFollowUpAt",
+  "serviceInterestId",
+  "notes",
 ] as const;
+
+/** The audit trail keeps only the start of a lead's notes (never the whole text): at most this many characters per before/after value. */
+const AUDIT_NOTES_MAX = 200;
+
+function clipNotes(snapshot: Prisma.InputJsonValue): Prisma.InputJsonValue {
+  const row = snapshot as Record<string, unknown>;
+  const text = row.notes;
+  if (typeof text !== "string" || text.length <= AUDIT_NOTES_MAX) return snapshot;
+  return { ...row, notes: `${text.slice(0, AUDIT_NOTES_MAX - 1)}…` } as Prisma.InputJsonValue;
+}
 
 export type CreateLeadServiceInput = Omit<
   CreateLeadInput,
@@ -186,6 +200,8 @@ export async function createLead(
       entityId: lead.id,
       previousValue: { ownerMembershipId: ctx.membershipId },
       newValue: { ownerMembershipId },
+      // Part of creating the lead: the "added a lead" alert covers it (src/services/auditNotifier.ts).
+      metadata: { on: "create" },
     });
     await notifyLeadAssigned(ctx.organizationId, ownerMembershipId, {
       id: lead.id,
@@ -342,8 +358,8 @@ export async function updateLead(
       action: "lead.updated",
       entityType: "Lead",
       entityId: leadId,
-      previousValue: diff.previousValue,
-      newValue: diff.newValue,
+      previousValue: clipNotes(diff.previousValue),
+      newValue: clipNotes(diff.newValue),
     });
   }
 
@@ -399,6 +415,16 @@ export async function listLeadsPage(
     countLeadsRecords(ctx.organizationId, scoped),
   ]);
   return buildPage(items, total, paging);
+}
+
+/**
+ * "Last updated by": the newest audit event of each lead on a page, in one lookup, for people who may read the audit trail (Management).
+ * Anyone else gets an empty map, so the list never names who edited a lead for a caller without audit rights. Leads with no event are absent.
+ */
+export async function lastUpdatesForLeads(ctx: AuthContext, leadIds: string[]) {
+  if (!hasPermission(ctx, "audit.view")) return new Map<string, { at: Date; byMembershipId: string | null }>();
+  const latest = await latestAuditEventsForEntities(ctx.organizationId, "Lead", leadIds);
+  return new Map([...latest].map(([id, e]) => [id, { at: e.createdAt, byMembershipId: e.actorMembershipId }]));
 }
 
 /** How many leads this caller can see for `filters` -- a COUNT, never a row fetch (FIG-789). */

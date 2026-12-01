@@ -5,6 +5,7 @@
 export * from "./components/basics";
 export * from "./components/forms";
 export * from "./components/overlays";
+export * from "./components/whenChoice";
 export * from "./components/states";
 export * from "./components/loader";
 export * from "./components/appearance";

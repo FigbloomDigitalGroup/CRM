@@ -9,6 +9,7 @@ import { newIdempotencyKey } from "../../data/client";
 import { useMember } from "../../data/member";
 import { ErrorState } from "../../components/states";
 import { useToast } from "../../components/toast";
+import { CustomWhenDialog } from "../../components/whenChoice";
 import { explainRollback } from "../../data/hooks";
 import { AddProposalDialog, AddTaskDrawer, LogActivityDrawer } from "./DealDrawers";
 import { useMemberName, useRefData, useRefreshDeals } from "./data";
@@ -75,6 +76,7 @@ export function DealDetailScreen({ dealId }: { dealId: string }) {
   const mover = useDealMover(ref.data);
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [invoicing, setInvoicing] = useState(false);
+  const [customSnooze, setCustomSnooze] = useState(false);
   const router = useRouter();
   const [tab, setTab] = useState<"all" | "comms" | "audit">("all");
   const [now] = useState(() => new Date());
@@ -175,6 +177,9 @@ export function DealDetailScreen({ dealId }: { dealId: string }) {
   async function snooze(days: number) {
     const dueAt = new Date(now.getTime() + days * DAY);
     dueAt.setHours(10, 0, 0, 0);
+    await snoozeTo(dueAt);
+  }
+  async function snoozeTo(dueAt: Date) {
     try {
       await api.call("postTasks", { params: { orgSlug }, body: { title: `Follow up on proposal ${lastProposal?.proposalNumber ?? ""}`.trim(), dealId, dueAt: dueAt.toISOString() }, idempotencyKey: newIdempotencyKey() });
       refresh();
@@ -283,15 +288,28 @@ export function DealDetailScreen({ dealId }: { dealId: string }) {
                     aria-label="Snooze the reminder"
                     value=""
                     onChange={(e) => {
-                      if (e.target.value) void snooze(Number(e.target.value));
+                      if (e.target.value === "custom") setCustomSnooze(true);
+                      else if (e.target.value) void snooze(Number(e.target.value));
                     }}
                   >
                     <option value="">Snooze…</option>
                     <option value="1">Tomorrow</option>
                     <option value="3">In 3 days</option>
                     <option value="7">Next week</option>
+                    <option value="custom">Custom…</option>
                   </select>
                 </label>
+                {customSnooze ? (
+                  <CustomWhenDialog
+                    open
+                    title="Snooze until a date and time"
+                    onClose={() => setCustomSnooze(false)}
+                    onConfirm={(at) => {
+                      setCustomSnooze(false);
+                      void snoozeTo(at);
+                    }}
+                  />
+                ) : null}
               </span>
             ) : null}
           </div>
@@ -473,9 +491,12 @@ export function DealDetailScreen({ dealId }: { dealId: string }) {
               <div className="fb-dtl">
                 {tab === "audit" ? (
                   auditItems.length ? (
-                    auditItems.map((a) => (
-                      <TimelineRow key={a.id} Icon={Zap} text={describeAudit(a)} by={a.actor?.name ?? "Figbloom automation"} at={when(a.at, member.timeZone, member.hour12)} />
-                    ))
+                    <>
+                      {auditItems.map((a) => (
+                        <TimelineRow key={a.id} Icon={Zap} text={describeAudit(a)} by={a.actor?.name ?? "Figbloom automation"} at={when(a.at, member.timeZone, member.hour12)} />
+                      ))}
+                      <Link href={`/o/${orgSlug}/audit?entityType=Deal&entityId=${dealId}`} data-testid="deal-full-history">See full history</Link>
+                    </>
                   ) : (
                     <div className="fb-dtl__empty">{auditQ.isLoading ? "Loading…" : "Nothing logged yet."}</div>
                   )

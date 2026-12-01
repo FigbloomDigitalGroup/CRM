@@ -150,6 +150,48 @@ describe("the lead page", () => {
     expect(await screen.findByText("Lead assigned")).toBeInTheDocument();
   });
 
+  it("Management sees what changed on the lead, who changed it and the exact date and time", async () => {
+    const user = userEvent.setup();
+    renderScreen(<LeadDetailScreen leadId="lead-1" />, {
+      ...mgmt,
+      handlers: {
+        ...base,
+        getAudit: [{ id: "e2", action: "lead.updated", actorMembershipId: "m-sales", createdAt: "2026-10-02T10:00:00Z", previousValue: { temperature: "WARM" }, newValue: { temperature: "HOT" } }],
+      },
+    });
+    await screen.findByRole("heading", { level: 1, name: "Wafula Ltd" });
+    expect(await screen.findByTestId("lead-last-updated")).toHaveTextContent(/Last updated .* by /);
+    await user.click(screen.getByRole("button", { name: "Audit history" }));
+    expect(await screen.findByText("Lead updated: Temperature WARM → HOT")).toBeInTheDocument();
+    expect(screen.getByText(/2 Oct 2026, /)).toBeInTheDocument();
+  });
+
+  it("says 'Notes edited' for a notes change, and is honest that older edits were not recorded", async () => {
+    const user = userEvent.setup();
+    renderScreen(<LeadDetailScreen leadId="lead-1" />, {
+      ...mgmt,
+      handlers: { ...base, getAudit: [{ id: "e3", action: "lead.updated", actorMembershipId: "m-sales", createdAt: "2026-10-02T10:00:00Z", previousValue: { notes: "first" }, newValue: { notes: "second" } }] },
+    });
+    await screen.findByRole("heading", { level: 1, name: "Wafula Ltd" });
+    await user.click(screen.getByRole("button", { name: "Audit history" }));
+    expect(await screen.findByText("Notes edited")).toBeInTheDocument();
+    expect(screen.getByTestId("lead-history-starts")).toHaveTextContent(/recorded from 30 Nov 2026/);
+  });
+
+  it("a lead with no recorded change still shows when it was last updated, with no invented name", async () => {
+    renderScreen(<LeadDetailScreen leadId="lead-1" />, { ...mgmt, handlers: { ...base, getAudit: [] } });
+    await screen.findByRole("heading", { level: 1, name: "Wafula Ltd" });
+    const line = await screen.findByTestId("lead-last-updated");
+    expect(line).toHaveTextContent(/Last updated .*no recorded change by a person yet/);
+    expect(line).not.toHaveTextContent(/ by (Dev|Figbloom)/);
+  });
+
+  it("does not show the last-updated line to someone without audit rights", async () => {
+    renderScreen(<LeadDetailScreen leadId="lead-1" />, { keys: ["leads.view.own"], handlers: base });
+    await screen.findByRole("heading", { level: 1, name: "Wafula Ltd" });
+    expect(screen.queryByTestId("lead-last-updated")).toBeNull();
+  });
+
   it("explains a refusal instead of showing a blank page", async () => {
     renderScreen(<LeadDetailScreen leadId="lead-1" />, { keys: [], handlers: { ...base, getLeadsByLeadId: apiError(403, { denial: { yourRole: "Finance", ownerRoles: ["Sales"], whoToAsk: ["Dev Management"] } }) } });
     expect(await screen.findByText("Finance")).toBeInTheDocument(); // "Your role", from the API's own explanation

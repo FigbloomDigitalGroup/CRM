@@ -7,6 +7,7 @@ import { newIdempotencyKey } from "../../data/client";
 import { useMember } from "../../data/member";
 import { describeError } from "../../errors";
 import { useToast } from "../../components/toast";
+import { WHEN_PAST_MESSAGE, WhenChoice, customWhenIsPast, resolveWhen, type WhenPreset } from "../../components/whenChoice";
 import { useRefreshDeals } from "./data";
 import { DealModal } from "./Modal";
 import { SideDrawer } from "./SideDrawer";
@@ -21,18 +22,11 @@ const KINDS: { type: "CALL" | "WHATSAPP" | "EMAIL" | "MEETING" | "NOTE"; label: 
   { type: "NOTE", label: "Note", Icon: StickyNote },
 ];
 const OUTCOMES = ["Reached", "No answer", "Interested", "Not now", "Asked for quote"];
-const WHEN = [
+const WHEN: WhenPreset[] = [
   { id: "tomorrow", label: "Tomorrow", days: 1 },
   { id: "3days", label: "In 3 days", days: 3 },
   { id: "week", label: "Next week", days: 7 },
 ];
-
-function inDays(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  d.setHours(10, 0, 0, 0);
-  return d.toISOString();
-}
 
 export function LogActivityDrawer({ dealId, onClose }: { dealId: string; onClose: () => void }) {
   const api = useApi();
@@ -44,10 +38,16 @@ export function LogActivityDrawer({ dealId, onClose }: { dealId: string; onClose
   const [text, setText] = useState("");
   const [next, setNext] = useState("");
   const [when, setWhen] = useState("tomorrow");
+  const [customWhen, setCustomWhen] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
+    const due = next.trim() ? resolveWhen(when, WHEN, customWhen) : null;
+    if (next.trim() && (!due || customWhenIsPast(when, customWhen))) {
+      setError(due ? WHEN_PAST_MESSAGE : "Pick the date and time for the next action.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -56,8 +56,8 @@ export function LogActivityDrawer({ dealId, onClose }: { dealId: string; onClose
         body: { type: kind, dealId, subject: `${KINDS.find((k) => k.type === kind)!.label}${outcome ? ` · ${outcome}` : ""}`, description: text.trim() || undefined, outcome: outcome || undefined },
         idempotencyKey: newIdempotencyKey(),
       } as never);
-      if (next.trim()) {
-        await api.call("postTasks", { params: { orgSlug }, body: { title: next.trim(), dealId, dueAt: inDays(WHEN.find((w) => w.id === when)!.days) }, idempotencyKey: newIdempotencyKey() });
+      if (due) {
+        await api.call("postTasks", { params: { orgSlug }, body: { title: next.trim(), dealId, dueAt: due.toISOString() }, idempotencyKey: newIdempotencyKey() });
       }
       refresh();
       toast.show({ tone: "success", message: next.trim() ? "Logged, and your next action is on your task list." : "Logged." });
@@ -118,13 +118,7 @@ export function LogActivityDrawer({ dealId, onClose }: { dealId: string; onClose
           One next action
         </span>
         <input className="fb-dm__input" aria-label="Next action" value={next} placeholder="e.g. Send revised quote" onChange={(e) => setNext(e.target.value)} />
-        <div className="fb-dchips">
-          {WHEN.map((w) => (
-            <button key={w.id} type="button" className="fb-dchip fb-dchip--sm" aria-pressed={when === w.id} onClick={() => setWhen(w.id)}>
-              {w.label}
-            </button>
-          ))}
-        </div>
+        <WhenChoice presets={WHEN} value={when} onChange={setWhen} custom={customWhen} onCustomChange={setCustomWhen} groupClassName="fb-dchips" chipClassName="fb-dchip fb-dchip--sm" />
       </div>
       {error ? (
         <p role="alert" className="fb-dm__error">

@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { describeError } from "../../errors";
 import { useToast } from "../../components/toast";
+import { WHEN_PAST_MESSAGE, WhenChoice, customWhenIsPast, resolveWhen, type WhenPreset } from "../../components/whenChoice";
 import { useApi } from "../../data/hooks";
 import { useMember } from "../../data/member";
 import { newIdempotencyKey } from "../../data/client";
@@ -18,10 +19,10 @@ const KINDS = [
   { v: "NOTE", l: "Note", icon: "note" },
 ] as const;
 const OUTCOMES = ["Reached", "No answer", "Interested", "Not now", "Asked for quote"];
-const WHEN = [
-  { v: "tomorrow", l: "Tomorrow", days: 1 },
-  { v: "3days", l: "In 3 days", days: 3 },
-  { v: "week", l: "Next week", days: 7 },
+const WHEN: WhenPreset[] = [
+  { id: "tomorrow", label: "Tomorrow", days: 1 },
+  { id: "3days", label: "In 3 days", days: 3 },
+  { id: "week", label: "Next week", days: 7 },
 ];
 
 /** "Log a call or note" on a company (the design's note drawer): what happened, the outcome, one line and one next action that becomes a task. */
@@ -35,19 +36,23 @@ export function LogActivityDrawer({ companyId, about, onClose }: { companyId: st
   const [text, setText] = useState("");
   const [nextTitle, setNextTitle] = useState("");
   const [when, setWhen] = useState("tomorrow");
+  const [customWhen, setCustomWhen] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
+    const wantsTask = nextTitle.trim() && can("tasks.create");
+    const due = wantsTask ? resolveWhen(when, WHEN, customWhen) : null;
+    if (wantsTask && (!due || customWhenIsPast(when, customWhen))) {
+      setError(due ? WHEN_PAST_MESSAGE : "Pick the date and time for the next action.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const k = KINDS.find((x) => x.v === kind)!;
       await api.call("postActivities", { params: { orgSlug }, idempotencyKey: newIdempotencyKey(), body: { type: k.v, subject: k.l, description: text.trim() || undefined, outcome: outcome || undefined, companyId } } as never);
-      if (nextTitle.trim() && can("tasks.create")) {
-        const due = new Date();
-        due.setDate(due.getDate() + (WHEN.find((w) => w.v === when)?.days ?? 1));
-        due.setHours(10, 0, 0, 0);
+      if (due) {
         await api.call("postTasks", { params: { orgSlug }, idempotencyKey: newIdempotencyKey(), body: { title: nextTitle.trim(), dueAt: due.toISOString(), companyId, assigneeMembershipId: membershipId } } as never);
       }
       toast.show({ tone: "success", message: "Logged" });
@@ -120,13 +125,7 @@ export function LogActivityDrawer({ companyId, about, onClose }: { companyId: st
             One next action
           </span>
           <input className="fb-ld-input" aria-label="Next action" value={nextTitle} onChange={(e) => setNextTitle(e.target.value)} placeholder="e.g. Send revised quote" />
-          <div className="fb-ld-pills" role="group" aria-label="When">
-            {WHEN.map((w) => (
-              <button key={w.v} type="button" className="fb-ld-pill" aria-pressed={when === w.v} onClick={() => setWhen(w.v)}>
-                {w.l}
-              </button>
-            ))}
-          </div>
+          <WhenChoice presets={WHEN} value={when} onChange={setWhen} custom={customWhen} onCustomChange={setCustomWhen} groupClassName="fb-ld-pills" chipClassName="fb-ld-pill" />
         </div>
       ) : null}
       {error ? (

@@ -138,6 +138,14 @@ export async function createTask(
   await rescoreCompanyQuietly(ctx.organizationId, task.companyId);
   await invalidateSignals(ctx.organizationId);
   await emitWebhookEvent({ organizationId: ctx.organizationId, type: "task.created", record: task });
+  await recordAuditEvent({
+    organizationId: ctx.organizationId,
+    actorMembershipId: ctx.membershipId,
+    action: "task.created",
+    entityType: "Task",
+    entityId: task.id,
+    newValue: { title: task.title, ownerMembershipId: task.assigneeMembershipId, ...(task.dueAt ? { dueAt: task.dueAt.toISOString() } : {}) },
+  });
   return task;
 }
 
@@ -411,6 +419,13 @@ export async function updateTask(
       : undefined,
   });
   await invalidateSignals(ctx.organizationId);
+  // Completed and reassigned are the two changes worth a line in the audit trail (and an alert for Management).
+  if (statusChanged && input.status === "COMPLETED") {
+    await recordAuditEvent({ organizationId: ctx.organizationId, actorMembershipId: ctx.membershipId, action: "task.completed", entityType: "Task", entityId: taskId, previousValue: { status: task.status }, newValue: { status: "COMPLETED" } });
+  }
+  if (assigneeMembershipId !== undefined) {
+    await recordAuditEvent({ organizationId: ctx.organizationId, actorMembershipId: ctx.membershipId, action: "task.reassigned", entityType: "Task", entityId: taskId, previousValue: { ownerMembershipId: task.assigneeMembershipId }, newValue: { ownerMembershipId: assigneeMembershipId } });
+  }
   return updatedTask;
 }
 

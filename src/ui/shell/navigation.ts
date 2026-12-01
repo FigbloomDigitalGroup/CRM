@@ -89,6 +89,8 @@ const DEFS: Def[] = [
   { section: "social", key: "social-analytics", label: () => "Social analytics", path: "/social/analytics", icon: "reports", tint: "g", allowed: (c) => has(c, "social.view"), built: true, demo: true },
   // Team (P2-15): Management only today; `canViewTeamPage` is the one place the rule lives (a Head of Sales joins it later).
   { section: "workspace", key: "team", label: () => "Team", path: "/team", icon: "contacts", tint: "g", allowed: (c) => canViewTeamPage(c.permissionKeys), built: true },
+  // Audit history: every change made in the organisation, for the holders of audit.view (Management). Right after Team, so the director finds it without opening Settings.
+  { section: "workspace", key: "audit", label: () => "Audit history", path: "/audit", icon: "audit", tint: "g", allowed: (c) => has(c, "audit.view"), built: true },
   // V1.1 commercial screens (M10, demo data): the permissions below are stripped until the organisation's release reaches V1.1.
   { section: "customers", key: "companies", label: () => "Companies", path: "/companies", icon: "companies", tint: "o", allowed: (c) => has(c, "companies.view"), built: true },
   { section: "customers", key: "contacts", label: () => "Contacts", path: "/contacts", icon: "contacts", tint: "o", allowed: (c) => has(c, "contacts.view"), built: true },

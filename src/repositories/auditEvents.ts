@@ -20,7 +20,7 @@ export interface RecordAuditEventInput {
  * needs (and only ever should) call `create`.
  */
 export async function recordAuditEvent(input: RecordAuditEventInput) {
-  return withOrgContext(input.organizationId, (tx) =>
+  const created = await withOrgContext(input.organizationId, (tx) =>
     tx.auditEvent.create({
       data: {
         organizationId: input.organizationId,
@@ -35,6 +35,17 @@ export async function recordAuditEvent(input: RecordAuditEventInput) {
       },
     }),
   );
+  // The same event tells Management (never for sign-in, sign-out or other auth events; see auditNotifier). Loaded on demand so this
+  // low-level repository does not import the notification services at start-up; the notifier never throws.
+  if (input.actorMembershipId) {
+    try {
+      const { notifyFromAuditEvent, isNotifiableAuditAction } = await import("../services/auditNotifier");
+      if (isNotifiableAuditAction(input.action)) await notifyFromAuditEvent(created);
+    } catch {
+      // an alert must never fail the change that raised it
+    }
+  }
+  return created;
 }
 
 export async function listAuditEventsForEntity(
@@ -48,4 +59,23 @@ export async function listAuditEventsForEntity(
       orderBy: { createdAt: "asc" },
     }),
   );
+}
+
+/**
+ * The newest audit event of each entity in `entityIds`, in ONE query (the leads list shows "Last updated · who" for a whole page).
+ * An entity with no event is simply absent from the map. Runs inside the organisation's RLS context and filters by organisation too.
+ */
+export async function latestAuditEventsForEntities(organizationId: string, entityType: string, entityIds: string[]) {
+  const latest = new Map<string, { createdAt: Date; actorMembershipId: string | null }>();
+  if (entityIds.length === 0) return latest;
+  const rows = await withOrgContext(organizationId, (tx) =>
+    tx.auditEvent.findMany({
+      where: { organizationId, entityType, entityId: { in: entityIds } },
+      orderBy: [{ entityId: "asc" }, { createdAt: "desc" }],
+      distinct: ["entityId"],
+      select: { entityId: true, createdAt: true, actorMembershipId: true },
+    }),
+  );
+  for (const row of rows) if (row.entityId) latest.set(row.entityId, { createdAt: row.createdAt, actorMembershipId: row.actorMembershipId });
+  return latest;
 }

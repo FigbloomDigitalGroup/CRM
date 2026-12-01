@@ -139,16 +139,88 @@ describe("auditService", () => {
     expect((event!.newValue as { leadStatusId?: string }).leadStatusId).toBe(nextStatusId);
   });
 
-  it("does not record a lead.updated event for an edit that only touches an untracked field", async () => {
+  it("records who moved a lead's next follow-up date, and when, in the lead's audit history", async () => {
     const org = await createTestOrganization();
     const managementCtx = await createTestContext(org.id, "MANAGEMENT");
     const leadStatusId = await getLeadStatusId(org.id);
     const { lead } = await leadService.createLead(managementCtx, { leadStatusId });
+    const due = new Date("2026-12-01T09:00:00.000Z");
+
+    await leadService.updateLead(managementCtx, lead.id, { nextFollowUpAt: due });
+
+    const history = await auditService.listAuditHistory(managementCtx, "Lead", lead.id);
+    const event = history.find((e) => e.action === "lead.updated");
+    expect(event).toBeDefined();
+    expect(event!.actorMembershipId).toBe(managementCtx.membershipId);
+    expect((event!.newValue as { nextFollowUpAt?: string }).nextFollowUpAt).toBe(due.toISOString());
+    expect(event!.createdAt).toBeInstanceOf(Date);
+  });
+
+  it("keeps another organisation's lead history out of reach", async () => {
+    const orgA = await createTestOrganization();
+    const orgB = await createTestOrganization();
+    const ctxA = await createTestContext(orgA.id, "MANAGEMENT");
+    const ctxB = await createTestContext(orgB.id, "MANAGEMENT");
+    const { lead } = await leadService.createLead(ctxA, { leadStatusId: await getLeadStatusId(orgA.id) });
+    await leadService.updateLead(ctxA, lead.id, { nextFollowUpAt: new Date("2026-12-01T09:00:00.000Z") });
+
+    const seenByB = await auditService.listAuditHistory(ctxB, "Lead", lead.id);
+    expect(seenByB).toHaveLength(0);
+  });
+
+  // Given approved this change on 30 Nov 2026: this test used to pin that a notes edit left NO audit event ("notes is untracked").
+  // Management now needs to see when a lead's notes were edited, so notes ARE audited; the test now pins that an edit which
+  // changes nothing (the same notes saved again) still leaves no event, and the next test pins the new notes behaviour.
+  it("does not record a lead.updated event when a tracked field is saved with the value it already has", async () => {
+    const org = await createTestOrganization();
+    const managementCtx = await createTestContext(org.id, "MANAGEMENT");
+    const leadStatusId = await getLeadStatusId(org.id);
+    const { lead } = await leadService.createLead(managementCtx, { leadStatusId, notes: "just a note" });
 
     await leadService.updateLead(managementCtx, lead.id, { notes: "just a note" });
 
     const history = await auditService.listAuditHistory(managementCtx, "Lead", lead.id);
     expect(history).toHaveLength(0);
+  });
+
+  it("records who edited a lead's notes, keeping at most 200 characters of the text", async () => {
+    const org = await createTestOrganization();
+    const managementCtx = await createTestContext(org.id, "MANAGEMENT");
+    const leadStatusId = await getLeadStatusId(org.id);
+    const { lead } = await leadService.createLead(managementCtx, { leadStatusId, notes: "first" });
+    const long = "x".repeat(500);
+
+    await leadService.updateLead(managementCtx, lead.id, { notes: long });
+
+    const history = await auditService.listAuditHistory(managementCtx, "Lead", lead.id);
+    const event = history.find((e) => e.action === "lead.updated");
+    expect(event).toBeDefined();
+    expect(event!.actorMembershipId).toBe(managementCtx.membershipId);
+    expect((event!.previousValue as { notes?: string }).notes).toBe("first");
+    const after = (event!.newValue as { notes?: string }).notes ?? "";
+    expect(after.length).toBeLessThanOrEqual(200);
+    expect(after.startsWith("xxx")).toBe(true);
+  });
+
+  it("gives a page of leads their newest change and who made it in one lookup, and nothing across organisations", async () => {
+    const orgA = await createTestOrganization();
+    const orgB = await createTestOrganization();
+    const ctxA = await createTestContext(orgA.id, "MANAGEMENT");
+    const ctxB = await createTestContext(orgB.id, "MANAGEMENT");
+    const salesA = await createTestContext(orgA.id, "SALES");
+    const statusA = await getLeadStatusId(orgA.id);
+    const edited = (await leadService.createLead(ctxA, { leadStatusId: statusA })).lead;
+    const untouched = (await leadService.createLead(ctxA, { leadStatusId: statusA })).lead;
+    await leadService.updateLead(ctxA, edited.id, { notes: "called back" });
+
+    const seen = await leadService.lastUpdatesForLeads(ctxA, [edited.id, untouched.id]);
+    expect(seen.get(edited.id)?.byMembershipId).toBe(ctxA.membershipId);
+    expect(seen.get(edited.id)?.at).toBeInstanceOf(Date);
+    expect(seen.has(untouched.id)).toBe(false);
+
+    // Someone without audit rights is never told who edited a lead; another organisation sees nothing at all.
+    expect((await leadService.lastUpdatesForLeads(salesA, [edited.id])).size).toBe(0);
+    expect((await leadService.lastUpdatesForLeads(ctxB, [edited.id])).size).toBe(0);
   });
 
   it("records a deal.updated event for a value/service change that doesn't flip the outcome", async () => {

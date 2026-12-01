@@ -154,7 +154,7 @@ export async function createLeadWithContact(ctx: AuthContext, input: CreateLeadS
   });
 
   if (ownerMembershipId !== ctx.membershipId) {
-    await recordAuditEvent({ organizationId: orgId, actorMembershipId: ctx.membershipId, action: "lead.owner_reassigned", entityType: "Lead", entityId: done.lead.id, previousValue: { ownerMembershipId: ctx.membershipId }, newValue: { ownerMembershipId } });
+    await recordAuditEvent({ organizationId: orgId, actorMembershipId: ctx.membershipId, action: "lead.owner_reassigned", entityType: "Lead", entityId: done.lead.id, previousValue: { ownerMembershipId: ctx.membershipId }, newValue: { ownerMembershipId }, metadata: { on: "create" } });
     await notifyLeadAssigned(orgId, ownerMembershipId, { id: done.lead.id, label: "a new lead" });
   }
   await rescoreLeadQuietly(orgId, done.lead.id);

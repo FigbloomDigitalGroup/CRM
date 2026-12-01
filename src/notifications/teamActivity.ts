@@ -20,6 +20,12 @@ export const TEAM_EVENT_KEYS = [
   "MEMBER_CHANGE",
   "DISCOUNT_REQUESTED",
   "NOTE_ADDED",
+  // Changes to records that already exist. They come from the audit trail itself (`src/services/auditNotifier.ts`), so a row on the
+  // Audit history page and the alert Management gets are the same event, worded by the same formatter.
+  "LEAD_UPDATED",
+  "DEAL_UPDATED",
+  "TASK_ACTIVITY",
+  "QUOTE_ACTIVITY",
 ] as const;
 export type TeamEventKey = (typeof TEAM_EVENT_KEYS)[number];
 
@@ -48,7 +54,17 @@ export const TEAM_EVENT_DEFS: readonly TeamEventDef[] = [
   { key: "MEMBER_CHANGE", label: "A member is invited or removed", description: "When someone joins the invite list or leaves the team.", defaultMode: "INSTANT", verb: "changed", noun: { one: "a team member", many: "team members" }, listPath: settingsPath("members").slice(1) },
   { key: "DISCOUNT_REQUESTED", label: "A large discount is requested", description: "When a quote discount goes above the approval limit and waits for a decision.", defaultMode: "INSTANT", verb: "asked approval for", noun: { one: "a discount", many: "discounts" }, listPath: "approvals" },
   { key: "NOTE_ADDED", label: "A team member adds a note to a lead", description: "Grouped into a digest by default. The note text is never included.", defaultMode: "HOURLY", verb: "added", noun: { one: "a lead note", many: "lead notes" }, listPath: "leads" },
+  { key: "LEAD_UPDATED", label: "A team member changes a lead", description: "Status, temperature, owner, follow-up date, notes. Repeated edits of one lead are merged. Grouped into a digest by default.", defaultMode: "HOURLY", verb: "updated", noun: { one: "a lead", many: "leads" }, listPath: "leads" },
+  { key: "DEAL_UPDATED", label: "A team member moves or changes a deal", description: "Stage moves, owner and other edits. No amounts are shown. Grouped into a digest by default.", defaultMode: "HOURLY", verb: "updated", noun: { one: "a deal", many: "deals" }, listPath: "deals" },
+  { key: "TASK_ACTIVITY", label: "A team member adds, completes or reassigns a task", description: "Grouped into a digest by default.", defaultMode: "HOURLY", verb: "updated", noun: { one: "a task", many: "tasks" }, listPath: "tasks" },
+  { key: "QUOTE_ACTIVITY", label: "A quote is sent, accepted or declined", description: "Instant by default. No amounts are shown.", defaultMode: "INSTANT", verb: "updated", noun: { one: "a quote", many: "quotes" }, listPath: "quotes" },
 ];
+
+/** Events that describe a change to an existing record. Their text comes from the audit wording, never from a value (rule 7). */
+export const UPDATE_EVENTS: ReadonlySet<TeamEventKey> = new Set<TeamEventKey>(["LEAD_UPDATED", "DEAL_UPDATED", "TASK_ACTIVITY", "QUOTE_ACTIVITY"]);
+
+/** Repeated edits of one record by one person inside this window are one notification. */
+export const COALESCE_WINDOW_MS = 5 * 60_000;
 
 export function findTeamEventDef(key: string): TeamEventDef | undefined {
   return TEAM_EVENT_DEFS.find((d) => d.key === key);
@@ -89,7 +105,7 @@ export interface TeamItem {
   entityId: string;
   label: string;
   path: string;
-  detail?: { value?: number | string | null; currency?: string | null; outcome?: "WON" | "LOST"; action?: "INVITED" | "REMOVED"; summary?: string; mode?: DeliveryMode } | null;
+  detail?: { value?: number | string | null; currency?: string | null; outcome?: "WON" | "LOST"; action?: "INVITED" | "REMOVED"; summary?: string; mode?: DeliveryMode; headline?: string; at?: string; auditEventId?: string } | null;
   createdAt: Date;
 }
 
@@ -166,6 +182,12 @@ export function composeText(group: TeamGroup, actorName: string, opts: ComposeOp
   if (group.eventKey === "DISCOUNT_REQUESTED") {
     if (n === 1) return { title: `${actorName} asked approval for a discount: ${first.label}`, body: first.detail?.summary ?? first.label };
     return { title: `${actorName} asked approval for ${n} discounts${window}`, body: names(items.map((i) => i.label)) };
+  }
+  if (UPDATE_EVENTS.has(group.eventKey)) {
+    // One change: the audit row's own wording ("updated lead X", "Temperature Warm → Hot"). Several: "Ruth updated 5 leads in the last hour".
+    if (n === 1) return { title: `${actorName} ${first.detail?.headline ?? `${def.verb} ${def.noun.one}: ${first.label}`}`, body: first.detail?.summary ?? first.label };
+    const distinct = [...new Set(items.map((i) => i.label))];
+    return { title: `${actorName} ${def.verb} ${distinct.length} ${distinct.length === 1 ? def.noun.one.replace(/^an? /, "") : def.noun.many}${window}`, body: names(distinct) };
   }
   // Added leads, deals, companies, contacts.
   if (n === 1) {

@@ -24,6 +24,7 @@ export type NavIcon =
   | "reports"
   | "forecast"
   | "social"
+  | "audit"
   | "preferences"
   | "settings";
 

@@ -32,7 +32,7 @@ interface Filters {
 }
 const NO_FILTERS: Filters = { q: "", status: "", temp: "", source: "", owner: "" };
 
-type ColumnId = "status" | "temperature" | "source" | "service" | "next" | "owner";
+type ColumnId = "status" | "temperature" | "source" | "service" | "next" | "owner" | "updated";
 const COLUMNS: { id: ColumnId; label: string; header: string; sort?: string }[] = [
   { id: "status", label: "Status", header: "Status" },
   { id: "temperature", label: "Temperature", header: "Temperature", sort: "temperature" },
@@ -40,6 +40,7 @@ const COLUMNS: { id: ColumnId; label: string; header: string; sort?: string }[] 
   { id: "service", label: "Service", header: "Service" },
   { id: "next", label: "Next follow-up", header: "Next follow-up", sort: "nextFollowUpAt" },
   { id: "owner", label: "Owner", header: "Owner" },
+  { id: "updated", label: "Last updated", header: "Last updated", sort: "updatedAt" },
 ];
 
 interface Saved {
@@ -649,6 +650,17 @@ export function LeadsScreen() {
                                   </span>
                                 </td>
                               );
+                            case "updated": {
+                              // The newest recorded change and who made it (Management only); otherwise the lead's own update time, with no name.
+                              const last = (l as { lastUpdate?: { at: string; byMembershipId: string | null } }).lastUpdate;
+                              const at = last?.at ?? (l as { updatedAt?: string }).updatedAt;
+                              const by = last?.byMembershipId ? ref.memberName(last.byMembershipId) : null;
+                              return (
+                                <td key={col.id} className="fb-ld-muted" title={at ? `${fmt.date(at)}, ${fmt.time(at)}${by ? ` · ${by}` : ""}` : undefined}>
+                                  {at ? `${fmt.when(at)}${by ? ` · ${by}` : ""}` : "—"}
+                                </td>
+                              );
+                            }
                             case "owner":
                               return (
                                 <td key={col.id}>
