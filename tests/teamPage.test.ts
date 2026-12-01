@@ -170,7 +170,13 @@ describe("Team page API (P2-15)", () => {
     await recordAuditEvent({ organizationId: org, actorMembershipId: salesA.membershipId, action: "membership.role_changed", entityType: "Membership", entityId: "m-1" });
     await recordAuditEvent({ organizationId: org, actorMembershipId: salesA.membershipId, action: "lead.updated", entityType: "Lead", entityId: "l-1", newValue: { value: SENTINEL } });
     const d = await getTeamMember(management, salesA.membershipId, {});
-    expect(d.recentActivity.map((e) => e.entityType).sort()).toEqual(["Lead"]);
+    // Sales work only. Task events are audited too now (task.created / completed / reassigned), so the two tasks made in setup() show up beside the
+    // lead; what must never show up are payment and settings records.
+    const types = d.recentActivity.map((e) => e.entityType);
+    expect(types).toContain("Lead");
+    expect(types.filter((t) => !["Lead", "Deal", "Task", "Company", "Contact"].includes(t))).toEqual([]);
+    expect(types).not.toContain("PaymentRecord");
+    expect(types).not.toContain("Membership");
     expect(JSON.stringify(d.recentActivity)).not.toMatch(/8[,\s]?123[,\s]?456|7[,\s]?654[,\s]?321/);
     expect(JSON.stringify(d)).not.toMatch(/8[,\s]?123[,\s]?456/);
     expect(Object.keys(d.recentActivity[0]!).sort()).toEqual(["action", "at", "entityId", "entityType", "id", "label", "path"]);
