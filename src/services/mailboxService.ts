@@ -121,7 +121,7 @@ function passwordOf(ctx: AuthContext, box: UserMailbox): string {
   try {
     return openSecret(box.passwordEnc, bindingFor(ctx.organizationId, ctx.membershipId));
   } catch {
-    throw mailError(500, UNREADABLE);
+    throw mailError(409, UNREADABLE);
   }
 }
 
@@ -581,6 +581,7 @@ async function moveUids(client: ImapFlow, uids: string[], to: string): Promise<v
 }
 
 export async function setFlags(ctx: AuthContext, body: { folder?: unknown; uids?: unknown; seen?: unknown; flagged?: unknown }) {
+  need(ctx); // the permission is checked before anything in the request is looked at
   const folder = asFolder(body.folder);
   const uids = asUids(body.uids);
   const seen = asOptionalBool(body.seen, "read state");
@@ -601,6 +602,7 @@ export async function setFlags(ctx: AuthContext, body: { folder?: unknown; uids?
 }
 
 export async function moveMessages(ctx: AuthContext, body: { folder?: unknown; uids?: unknown; to?: unknown }) {
+  need(ctx); // the permission is checked before anything in the request is looked at
   const folder = asFolder(body.folder);
   const uids = asUids(body.uids);
   if (typeof body.to !== "string" || !body.to) throw mailError(400, "Choose a folder to move to");
@@ -616,6 +618,7 @@ export async function moveMessages(ctx: AuthContext, body: { folder?: unknown; u
 }
 
 export async function deleteMessages(ctx: AuthContext, body: { folder?: unknown; uids?: unknown; permanent?: unknown }) {
+  need(ctx); // the permission is checked before anything in the request is looked at
   const folder = asFolder(body.folder);
   const uids = asUids(body.uids);
   if (body.permanent !== undefined && body.permanent !== null && typeof body.permanent !== "boolean") throw mailError(400, "Invalid request");
@@ -639,6 +642,7 @@ export async function deleteMessages(ctx: AuthContext, body: { folder?: unknown;
 }
 
 export async function searchMessages(ctx: AuthContext, query: Record<string, unknown>) {
+  need(ctx); // the permission is checked before anything in the request is looked at
   const folder = asFolder(query.folder);
   const page = asPage(query.page);
   const { search, echo } = asSearch(query);

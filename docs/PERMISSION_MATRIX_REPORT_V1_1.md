@@ -12,7 +12,7 @@ The V1 organisation matrix is in `docs/PERMISSION_MATRIX_REPORT.md` (V1.1 routes
 | H | 404: the record exists but this role may not open it, so it is hidden rather than refused. |
 | V | 400 after a valid-shaped request: the request failed a rule before access could be judged. |
 
-Routes new since the V1 matrix: 0. Routes closed in a V1 organisation that this walk opens: 135.
+Routes new since the V1 matrix: 0. Routes closed in a V1 organisation that this walk opens: 151.
 
 | Route | Mgmt | Sales | Deliv | Fin | RT | In V1 matrix |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -312,6 +312,22 @@ Routes new since the V1 matrix: 0. Routes closed in a V1 organisation that this 
 | `GET /leads/pool` | A | A | D | D | D | same |
 | `GET /look` | A | A | A | A | A | same |
 | `PATCH /look` | V | D | D | D | D | same |
+| `DELETE /mailbox/account` | A | A | A | D | D | opened |
+| `GET /mailbox/account` | A | A | A | D | D | opened |
+| `PUT /mailbox/account` | V | V | V | D | D | opened |
+| `GET /mailbox/attachment` | V | V | V | D | D | opened |
+| `POST /mailbox/delete` | V | V | V | D | D | opened |
+| `POST /mailbox/flags` | V | V | V | D | D | opened |
+| `GET /mailbox/folders` | H | A | H | D | D | opened |
+| `POST /mailbox/log` | V | V | V | D | D | opened |
+| `GET /mailbox/message` | V | V | V | D | D | opened |
+| `GET /mailbox/messages` | H | A | H | D | D | opened |
+| `POST /mailbox/move` | V | V | V | D | D | opened |
+| `GET /mailbox/search` | V | V | V | D | D | opened |
+| `POST /mailbox/send` | V | V | V | D | D | opened |
+| `GET /mailbox/servers` | V | V | V | D | D | opened |
+| `POST /mailbox/test` | V | V | V | D | D | opened |
+| `GET /mailbox/unread` | A | A | A | D | D | opened |
 | `DELETE /me/avatar` | A | A | A | A | A | same |
 | `POST /me/avatar` | H | H | H | H | H | same |
 | `GET /me/notification-preferences` | A | A | A | A | A | same |
@@ -537,4 +553,4 @@ Routes new since the V1 matrix: 0. Routes closed in a V1 organisation that this 
 | `POST /website-lead-assignment-rules/{ruleId}/move` | A | D | D | D | D | same |
 | `GET /whats-new` | A | A | A | A | A | opened |
 
-520 route and method pairs, 2600 role answers: A 884, D 1282, H 264, V 170.
+536 route and method pairs, 2680 role answers: A 895, D 1314, H 268, V 203.

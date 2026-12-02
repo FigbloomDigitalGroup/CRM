@@ -3,7 +3,7 @@
 import { ChevronRight, LogOut, Mic, MicOff, Video } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getMeetingRoomAction, saveTranscriptAction } from "@/app/o/[orgSlug]/video/actions";
-import { daysUntilNextCode, periodMeetingCode } from "@/lib/meetingRooms";
+import { daysUntilNextCode, periodMeetingCode } from "@/lib/meetingCodes";
 import { Banner, Button } from "../../components/basics";
 import { Input } from "../../components/forms";
 import { useToast } from "../../components/toast";

@@ -52,6 +52,7 @@ Operations marked *derived* have their request schema recorded from the route it
 - [Lead Pool](#lead-pool) (5)
 - [Leads](#leads) (24)
 - [Lifecycle](#lifecycle) (3)
+- [Mailbox](#mailbox) (16)
 - [Me](#me) (5)
 - [Memberships](#memberships) (11)
 - [Merges](#merges) (1)
@@ -3045,6 +3046,143 @@ Hand the company back to the rules
 
 - **Credential:** sessionCookie; **access:** management, sales
 - **Returns:** `manual`: boolean
+- **Errors:** 401, 403, 404
+
+## Mailbox
+
+### `GET …/mailbox/account`
+
+`getMailboxAccount` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `PUT …/mailbox/account`
+
+`putMailboxAccount` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Body:** JSON object
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `DELETE …/mailbox/account`
+
+`deleteMailboxAccount` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `GET …/mailbox/attachment`
+
+`getMailboxAttachment` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `POST …/mailbox/delete`
+
+`postMailboxDelete` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Body:** JSON object
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `POST …/mailbox/flags`
+
+`postMailboxFlags` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Body:** JSON object
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `GET …/mailbox/folders`
+
+`getMailboxFolders` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `POST …/mailbox/log`
+
+`postMailboxLog` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Body:** JSON object
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `GET …/mailbox/message`
+
+`getMailboxMessage` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `GET …/mailbox/messages`
+
+`getMailboxMessages` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `POST …/mailbox/move`
+
+`postMailboxMove` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Body:** JSON object
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `GET …/mailbox/search`
+
+`getMailboxSearch` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `POST …/mailbox/send`
+
+`postMailboxSend` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Body:** JSON object
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `GET …/mailbox/servers`
+
+`getMailboxServers` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `POST …/mailbox/test`
+
+`postMailboxTest` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Body:** JSON object
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `GET …/mailbox/unread`
+
+`getMailboxUnread` · *derived*
+
+- **Credential:** sessionCookie; **access:** management, sales, delivery
+- **Returns:** any
 - **Errors:** 401, 403, 404
 
 ## Me

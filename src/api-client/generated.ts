@@ -7407,6 +7407,116 @@ export interface Operations {
       allowPersonalisation: boolean;
     };
   };
+  deleteMailboxAccount: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  getMailboxAccount: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  putMailboxAccount: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      [key: string]: unknown;
+    };
+    response: unknown;
+  };
+  getMailboxAttachment: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  postMailboxDelete: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      [key: string]: unknown;
+    };
+    response: unknown;
+  };
+  postMailboxFlags: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      [key: string]: unknown;
+    };
+    response: unknown;
+  };
+  getMailboxFolders: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  postMailboxLog: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      [key: string]: unknown;
+    };
+    response: unknown;
+  };
+  getMailboxMessage: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  getMailboxMessages: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  postMailboxMove: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      [key: string]: unknown;
+    };
+    response: unknown;
+  };
+  getMailboxSearch: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  postMailboxSend: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      [key: string]: unknown;
+    };
+    response: unknown;
+  };
+  getMailboxServers: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  postMailboxTest: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      [key: string]: unknown;
+    };
+    response: unknown;
+  };
+  getMailboxUnread: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
   removeMyAvatar: {
     params: { orgSlug: string };
     query: undefined;
@@ -12521,6 +12631,22 @@ export const operations = {
   getLeadsPool: { method: "GET", path: "/api/orgs/{orgSlug}/leads/pool", tag: "Leads", summary: "GET /leads/pool", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES"] },
   getOrganizationLook: { method: "GET", path: "/api/orgs/{orgSlug}/look", tag: "Organisation", summary: "How the organisation looks: name, logo, default theme and page colour (every member can read)", contentType: "json", errors: [401,403], allowedRoles: ["MANAGEMENT","SALES","DELIVERY","FINANCE","RESTRICTED_TECHNICAL"] },
   updateOrganizationLook: { method: "PATCH", path: "/api/orgs/{orgSlug}/look", tag: "Organisation", summary: "Change the organisation's look and whether members may personalise (Management only)", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT"] },
+  deleteMailboxAccount: { method: "DELETE", path: "/api/orgs/{orgSlug}/mailbox/account", tag: "Mailbox", summary: "DELETE /mailbox/account", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxAccount: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/account", tag: "Mailbox", summary: "GET /mailbox/account", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  putMailboxAccount: { method: "PUT", path: "/api/orgs/{orgSlug}/mailbox/account", tag: "Mailbox", summary: "PUT /mailbox/account", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxAttachment: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/attachment", tag: "Mailbox", summary: "GET /mailbox/attachment", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  postMailboxDelete: { method: "POST", path: "/api/orgs/{orgSlug}/mailbox/delete", tag: "Mailbox", summary: "POST /mailbox/delete", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  postMailboxFlags: { method: "POST", path: "/api/orgs/{orgSlug}/mailbox/flags", tag: "Mailbox", summary: "POST /mailbox/flags", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxFolders: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/folders", tag: "Mailbox", summary: "GET /mailbox/folders", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  postMailboxLog: { method: "POST", path: "/api/orgs/{orgSlug}/mailbox/log", tag: "Mailbox", summary: "POST /mailbox/log", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxMessage: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/message", tag: "Mailbox", summary: "GET /mailbox/message", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxMessages: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/messages", tag: "Mailbox", summary: "GET /mailbox/messages", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  postMailboxMove: { method: "POST", path: "/api/orgs/{orgSlug}/mailbox/move", tag: "Mailbox", summary: "POST /mailbox/move", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxSearch: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/search", tag: "Mailbox", summary: "GET /mailbox/search", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  postMailboxSend: { method: "POST", path: "/api/orgs/{orgSlug}/mailbox/send", tag: "Mailbox", summary: "POST /mailbox/send", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxServers: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/servers", tag: "Mailbox", summary: "GET /mailbox/servers", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  postMailboxTest: { method: "POST", path: "/api/orgs/{orgSlug}/mailbox/test", tag: "Mailbox", summary: "POST /mailbox/test", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
+  getMailboxUnread: { method: "GET", path: "/api/orgs/{orgSlug}/mailbox/unread", tag: "Mailbox", summary: "GET /mailbox/unread", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY"] },
   removeMyAvatar: { method: "DELETE", path: "/api/orgs/{orgSlug}/me/avatar", tag: "Profile", summary: "Remove the picture (initials are shown instead)", contentType: "json", errors: [401,403], allowedRoles: ["MANAGEMENT","SALES","DELIVERY","FINANCE","RESTRICTED_TECHNICAL"] },
   setMyAvatar: { method: "POST", path: "/api/orgs/{orgSlug}/me/avatar", tag: "Profile", summary: "Use an uploaded picture: cropped, resized to 256px and re-encoded as WebP; the original is deleted", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY","FINANCE","RESTRICTED_TECHNICAL"] },
   getMyNotificationPreferences: { method: "GET", path: "/api/orgs/{orgSlug}/me/notification-preferences", tag: "Notifications", summary: "Notification types for the caller's role, channels, presets, quiet hours and daily email limit", contentType: "json", errors: [401,403], allowedRoles: ["MANAGEMENT","SALES","DELIVERY","FINANCE","RESTRICTED_TECHNICAL"] },

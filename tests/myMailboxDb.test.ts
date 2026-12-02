@@ -9,11 +9,16 @@ import { createContact } from "../src/services/contactService";
 import { createTestContext, createTestOrganization, getLeadStatusId } from "./helpers/fixtures";
 
 const previousKey = process.env.INTEGRATION_ENCRYPTION_KEY;
+// These are V1.1 features: the test organisations run on release V1.1 (the V1 refusal is tested in releaseGateV11.test.ts).
+const ORIGINAL_RELEASE = process.env.ACTIVE_RELEASE;
 beforeAll(() => {
+  process.env.ACTIVE_RELEASE = "v1.1";
   process.env.INTEGRATION_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString("base64");
 });
 afterAll(() => {
   setAssistantProviderFactory(null);
+  if (ORIGINAL_RELEASE === undefined) delete process.env.ACTIVE_RELEASE;
+  else process.env.ACTIVE_RELEASE = ORIGINAL_RELEASE;
   if (previousKey === undefined) delete process.env.INTEGRATION_ENCRYPTION_KEY;
   else process.env.INTEGRATION_ENCRYPTION_KEY = previousKey;
 });
