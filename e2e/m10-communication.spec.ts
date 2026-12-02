@@ -131,6 +131,9 @@ test.describe("Mail (F6.22) and Video Conference (F6.23)", () => {
   test("with no mailbox connected, Mail says so, Compose is disabled, and Connect explains the provider sign-in", async ({ page }) => {
     await signInAs(page, "dev.management@figbloom.local");
     await page.goto(orgPath(page, "/mail"));
+    // Mail opens on My mailbox (the person's own IMAP/SMTP mailbox); the Google and Microsoft record mail is on its own tab.
+    await expect(page.getByRole("heading", { name: "Connect your mailbox" })).toBeVisible();
+    await page.getByRole("tab", { name: "Record mail" }).click();
     await expect(page.getByText("Your mailbox is not connected.")).toBeVisible();
     await expect(page.getByRole("button", { name: /Compose/ })).toHaveAttribute("aria-disabled", "true");
     await page.getByRole("button", { name: "Connect mailbox" }).click();
@@ -142,6 +145,9 @@ test.describe("Mail (F6.22) and Video Conference (F6.23)", () => {
   test("with no calendar connected, Video Conference says so and Schedule is disabled", async ({ page }) => {
     await signInAs(page, "dev.sales@figbloom.local");
     await page.goto(orgPath(page, "/video"));
+    // Video Conference opens on Meet now (the instant room); the calendar meetings are on the Upcoming tab.
+    await expect(page.getByRole("button", { name: "Join meeting" })).toBeVisible();
+    await page.getByRole("tab", { name: /Upcoming/ }).click();
     await expect(page.getByText("Your calendar is not connected.")).toBeVisible();
     await expect(page.getByRole("button", { name: /Schedule/ }).first()).toHaveAttribute("aria-disabled", "true");
     await page.getByRole("button", { name: "Connect calendar" }).click();

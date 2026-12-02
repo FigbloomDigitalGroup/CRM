@@ -1,4 +1,5 @@
 import type { JsonSchema } from "./jsonSchema";
+import { MAILBOX_NOT_IN_V1_CONTRACT } from "./mailboxOperations";
 import { LANE_A_NOT_IN_V1_CONTRACT } from "./v2OperationsA";
 import { LANE_C_NOT_IN_V1_CONTRACT } from "./v2OperationsC";
 
@@ -14,6 +15,7 @@ import { LANE_C_NOT_IN_V1_CONTRACT } from "./v2OperationsC";
  *   /api/metrics                             operations endpoint for the metrics scraper (METRICS_TOKEN), not product API
  */
 export const NOT_IN_V1_CONTRACT: Record<string, string> = {
+  ...MAILBOX_NOT_IN_V1_CONTRACT,
   ...LANE_A_NOT_IN_V1_CONTRACT,
   ...LANE_C_NOT_IN_V1_CONTRACT,
   "/api/dev-session": "development only (CLAUDE.md rule 10)",

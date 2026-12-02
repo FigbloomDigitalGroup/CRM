@@ -126,7 +126,7 @@ export async function getCsvText(path: string, query?: Record<string, string | u
  * and docs/MULTI_ORGANISATION.md). Until `npm run contract:update` adds them to the typed client they are called here, with the same error envelope as
  * every other call (`ApiRequestError`). It is deliberately free of the 401 "signed out" event: a wrong two-step code is an ordinary 401.
  */
-export async function callUncontracted<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+export async function callUncontracted<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
     headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },

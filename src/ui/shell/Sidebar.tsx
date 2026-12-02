@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useMailUnread } from "./useMailUnread";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { FigbloomLogo } from "./Logo";
 import { useContactSupport } from "../data/supportContext";
@@ -96,6 +97,8 @@ export function Sidebar({
   const pathname = usePathname();
   const support = useContactSupport();
   const base = `/o/${orgSlug}`;
+  // The Mail item shows the unread count of the person's own mailbox (when one is connected).
+  const mailUnread = useMailUnread(orgSlug, sections.some((s) => s.items.some((i) => i.key === "mail")));
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [query, setQuery] = useState("");
   const [groupChoice, setGroupChoice] = useState<Record<string, boolean>>({});
@@ -142,6 +145,7 @@ export function Sidebar({
 
   const renderLink = (item: NavItem, nested = false) => {
     const active = isActivePath(item, base, pathname);
+    const badge = item.key === "mail" && mailUnread ? mailUnread : item.badge;
     return (
       <Link
         key={item.key}
@@ -155,9 +159,9 @@ export function Sidebar({
       >
         <span aria-hidden="true" className="fb-navlink__icon">{ICONS[item.icon]}</span>
         <span className="fb-sidebar__text">{item.label}</span>
-        {item.badge ? (
-          <span className="fb-navlink__badge fb-sidebar__text" aria-label={`${item.badge} need attention`}>
-            {item.badge > 99 ? "99+" : item.badge}
+        {badge ? (
+          <span className="fb-navlink__badge fb-sidebar__text" aria-label={item.key === "mail" ? `${badge} unread` : `${badge} need attention`}>
+            {badge > 99 ? "99+" : badge}
           </span>
         ) : null}
       </Link>

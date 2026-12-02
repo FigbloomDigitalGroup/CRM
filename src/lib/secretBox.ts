@@ -34,18 +34,24 @@ export function isSecretBoxConfigured(): boolean {
   }
 }
 
-export function sealSecret(plain: string): string {
+/**
+ * `binding` (optional) is bound in as additional authenticated data: the value opens only with the same binding, so a stored secret copied
+ * onto another row (another person's mailbox, another organisation) cannot be used there.
+ */
+export function sealSecret(plain: string, binding?: string): string {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), nonce);
+  if (binding !== undefined) cipher.setAAD(Buffer.from(binding, "utf8"));
   const body = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   return [VERSION, nonce.toString("base64url"), cipher.getAuthTag().toString("base64url"), body.toString("base64url")].join(".");
 }
 
-export function openSecret(sealed: string): string {
+export function openSecret(sealed: string, binding?: string): string {
   const [version, nonce, tag, body] = sealed.split(".");
   if (version !== VERSION || !nonce || !tag || !body) throw new SecretBoxError("The stored secret is not in a known format.");
   try {
     const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(nonce, "base64url"));
+    if (binding !== undefined) decipher.setAAD(Buffer.from(binding, "utf8"));
     decipher.setAuthTag(Buffer.from(tag, "base64url"));
     return Buffer.concat([decipher.update(Buffer.from(body, "base64url")), decipher.final()]).toString("utf8");
   } catch (err) {

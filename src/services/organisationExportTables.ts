@@ -37,6 +37,8 @@ export const EXCLUDED_TABLES: Readonly<Record<string, string>> = {
   inbound_email_keys: "credentials",
   oauth_connections: "connection tokens of mailboxes and calendars",
   oauth_states: "short-lived sign-in state for connections",
+  meeting_transcripts: "private meeting transcripts and summaries of individual members",
+  user_mailboxes: "each person's own mailbox login (a sealed password): credentials",
   background_jobs: "internal job queue",
   idempotency_keys: "internal request de-duplication",
   sync_mutations: "internal mobile sync queue",

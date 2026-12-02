@@ -11,7 +11,9 @@ import { useMember } from "../../data/member";
 import { describeError } from "../../errors";
 import { QueryFailure } from "../../featureUnavailable";
 import { meetingLink, useConnection, useMeetingActions, useMeetings, type MeetingItem, type RecordRef, type ScheduledMeeting } from "./api";
+import { MeetNow } from "./MeetNow";
 import { RecordPicker } from "./RecordPicker";
+import { Transcripts } from "./Transcripts";
 
 const PROVIDER_NAME = { GOOGLE: "Google Meet", MICROSOFT: "Microsoft Teams" } as const;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -59,7 +61,7 @@ export function VideoConference() {
   const allowed = can("meetings.schedule");
   const { meetings, isLoading, error, refetch } = useMeetings(allowed);
   const actions = useMeetingActions();
-  const [tab, setTab] = useState("upcoming");
+  const [tab, setTab] = useState("now");
   const [form, setForm] = useState<Form | null>(null);
   const [errors, setErrors] = useState<Partial<Record<"title" | "record" | "attendees" | "date", string>>>({});
   const [connectOpen, setConnectOpen] = useState(false);
@@ -153,7 +155,7 @@ export function VideoConference() {
       <div className="fb-comm__head">
         <div>
           <h1 className="fb-comm__title">Video Conference</h1>
-          <p className="fb-comm__sub">Meet customers and colleagues with a Google Meet or Teams link. Every meeting is logged on the record.</p>
+          <p className="fb-comm__sub">Meet now in a private room for your organisation, or schedule a Google Meet or Teams link that is logged on the record.</p>
         </div>
         <div className="fb-vid__start">
           <Button onClick={() => { setForm({ ...blank(), title: "Quick meeting", time: nowTime() }); setErrors({}); }} disabledReason={reason}><Video size={16} aria-hidden="true" /> Start now</Button>
@@ -161,29 +163,29 @@ export function VideoConference() {
         </div>
       </div>
 
-      {conn.ready && !conn.connected ? (
+      {tab !== "now" && conn.ready && !conn.connected ? (
         <Banner tone="warning" icon={<CalendarX size={16} />} title={conn.item?.state === "NEEDS_RECONNECT" ? "Your calendar needs to be reconnected." : "Your calendar is not connected."} action={<Button size="sm" onClick={() => setConnectOpen(true)}>Connect calendar</Button>}>
           {conn.item?.stateReason || "Meeting links are created through your calendar."} Connect Google or Microsoft to start or schedule a meeting.
         </Banner>
       ) : null}
 
-      {isLoading ? (
-        <LoadingState label="Loading meetings" lines={3} />
-      ) : (
+      {(
         <Tabs
           label="Meetings"
           value={tab}
           onChange={setTab}
           tabs={[
+            { id: "now", label: "Meet now", panel: <MeetNow onOpenTranscripts={() => setTab("transcripts")} /> },
+            { id: "transcripts", label: "Transcripts", panel: <Transcripts /> },
             {
               id: "upcoming",
               label: `Upcoming (${upcoming.length})`,
-              panel: upcoming.length ? <ul className="fb-vid__list">{upcoming.map(row)}</ul> : <EmptyState icon={<Video size={22} />} title="No upcoming meetings" body="Schedule one from here, or from a lead, deal, company or contact." />,
+              panel: isLoading ? <LoadingState label="Loading meetings" lines={3} /> : upcoming.length ? <ul className="fb-vid__list">{upcoming.map(row)}</ul> : <EmptyState icon={<Video size={22} />} title="No upcoming meetings" body="Schedule one from here, or from a lead, deal, company or contact." />,
             },
             {
               id: "past",
               label: `Past and cancelled (${past.length})`,
-              panel: past.length ? <ul className="fb-vid__list">{past.map(row)}</ul> : <EmptyState title="Nothing yet" body="Finished and cancelled meetings are listed here." />,
+              panel: isLoading ? <LoadingState label="Loading meetings" lines={3} /> : past.length ? <ul className="fb-vid__list">{past.map(row)}</ul> : <EmptyState title="Nothing yet" body="Finished and cancelled meetings are listed here." />,
             },
           ]}
         />
