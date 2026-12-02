@@ -62,7 +62,7 @@ const SELF_SERVICE_V11: RegExp[] = [
 /** Anyone who can create tasks reads the active sequences (tasks.create: Sales, Delivery, Restricted Technical; not Finance). */
 const SEQUENCE_READ: RegExp[] = [key("/sequences", "GET"), key("/sequences/{sequenceId}", "GET")];
 const ASSISTANT: RegExp[] = [key("/assistant/ask"), key("/assistant/settings", "GET"), under("/assistant/proposals/{proposalId}"), key("/assistant/requests/{requestId}/feedback")];
-const MAIL_AND_MEETINGS: RegExp[] = [under("/communications/mail"), under("/communications/meetings")];
+const MAIL_AND_MEETINGS: RegExp[] = [under("/communications/mail"), under("/communications/meetings"), under("/mailbox")]; // /mailbox: a person's own IMAP/SMTP mailbox, also mail.use (docs/MY_MAILBOX.md)
 
 export const V11_ROLE_FAMILIES: Record<"SALES" | "DELIVERY" | "FINANCE" | "RESTRICTED_TECHNICAL", RegExp[]> = {
   SALES: [

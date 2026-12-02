@@ -220,6 +220,7 @@ describe("Video Conference (F6.23) reads and writes the API", () => {
   it("lists upcoming and past meetings from the calendar feed, leaving tasks out", async () => {
     const user = userEvent.setup();
     video();
+    await user.click(await screen.findByRole("tab", { name: /Upcoming/ }));
     expect(await screen.findByText("Booking system demo")).toBeInTheDocument();
     expect(screen.queryByText("A task")).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /Past and cancelled/ }));
@@ -227,9 +228,20 @@ describe("Video Conference (F6.23) reads and writes the API", () => {
   });
 
   it("is blocked, with a reason, while the calendar is not connected", async () => {
+    const user = userEvent.setup();
     video({}, false);
+    await user.click(await screen.findByRole("tab", { name: /Upcoming/ }));
     expect(await screen.findByText(/Your calendar is not connected/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Schedule/ })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("opens on Meet now (an instant private room) and keeps the calendar meetings one tab away", async () => {
+    video();
+    expect(await screen.findByRole("tab", { name: /Meet now/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Recommended meeting code")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join meeting" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Transcripts/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Upcoming/ })).toBeInTheDocument();
   });
 
   it("validates, then schedules through the API with a video link", async () => {
@@ -257,6 +269,7 @@ describe("Video Conference (F6.23) reads and writes the API", () => {
   it("cancels a meeting after a confirmation", async () => {
     const user = userEvent.setup();
     const { calls } = video({ deleteCommunicationsMeetingsByActivityId: () => ({ status: "CANCELLED" }) });
+    await user.click(await screen.findByRole("tab", { name: /Upcoming/ }));
     const row = (await screen.findByText("Booking system demo")).closest("li")!;
     await user.click(within(row).getByRole("button", { name: "Cancel" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel meeting" }));

@@ -3319,6 +3319,17 @@
             "string",
             "null"
           ]
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }
@@ -6708,6 +6719,66 @@
       }
     }
   },
+  "POST /api/orgs/{orgSlug}/mailbox/delete": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "POST /api/orgs/{orgSlug}/mailbox/flags": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "POST /api/orgs/{orgSlug}/mailbox/log": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "POST /api/orgs/{orgSlug}/mailbox/move": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "POST /api/orgs/{orgSlug}/mailbox/send": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "POST /api/orgs/{orgSlug}/mailbox/test": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
   "POST /api/orgs/{orgSlug}/me/avatar": {
     "body": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -8583,6 +8654,16 @@
         }
       },
       "additionalProperties": false
+    }
+  },
+  "PUT /api/orgs/{orgSlug}/mailbox/account": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
     }
   },
   "PUT /api/orgs/{orgSlug}/memberships/{membershipId}/permissions": {

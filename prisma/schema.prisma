@@ -1782,6 +1782,9 @@ enum AuthRateLimitAction {
   ASSISTANT_ASK
   SUPPORT_REQUEST
   API_TOKEN
+  MAILBOX_LOGIN
+  MAILBOX_SEND
+  MAILBOX_MANAGE
 }
 
 /// Durable, cross-instance rate-limit counter (FIG-784) shared by every
@@ -3892,4 +3895,47 @@ model MembershipPermissionOverride {
   @@unique([membershipId, permissionKey])
   @@index([organizationId])
   @@map("membership_permission_overrides")
+}
+
+/// A person's own mailbox (IMAP for reading, SMTP for sending) read and written from inside the app, like Figbloom HR's "My mailbox". One per
+/// membership. The password is sealed (AES-256-GCM, bound to this organisation and member) and never sent to the browser. No mail is stored:
+/// every request logs in to the mail server, does one thing and logs out. Row-level security and the foreign key are hand-written in the migration.
+model UserMailbox {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  membershipId   String    @map("membership_id")
+  email          String
+  imapHost       String    @map("imap_host")
+  imapPort       Int       @default(993) @map("imap_port")
+  username       String
+  smtpHost       String    @map("smtp_host")
+  smtpPort       Int       @default(465) @map("smtp_port")
+  passwordEnc    String    @map("password_enc")
+  connectedAt    DateTime  @default(now()) @map("connected_at")
+  lastOkAt       DateTime? @map("last_ok_at")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@unique([organizationId, membershipId])
+  @@map("user_mailboxes")
+}
+
+/// What a person said in a Meet now call, written down in their browser (speech recognition) and saved here, with an optional summary written by
+/// the assistant model (like Figbloom HR's meeting transcripts). Private to the person who made it; Management can read and delete them too.
+/// The composite foreign key and row-level security are hand-written in the migration.
+model MeetingTranscript {
+  id              String   @id @default(uuid())
+  organizationId  String   @map("organization_id")
+  membershipId    String   @map("membership_id")
+  code            String
+  participantName String   @default("") @map("participant_name")
+  transcript      String   @default("")
+  summary         String?
+  summaryModel    String?  @map("summary_model")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([organizationId, membershipId, createdAt])
+  @@map("meeting_transcripts")
 }

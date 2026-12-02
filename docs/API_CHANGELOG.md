@@ -14,6 +14,12 @@ To change the API on purpose:
 A change that removes or renames a path, field or enum value, narrows what a role may do, or makes an optional field required is **breaking** and
 needs a new major version (`API_VERSION` in `src/api/openapi.ts`). Additions are minor. Wording-only and documentation changes are patches.
 
+## 1.1.0, addendum — My mailbox (2 Dec 2026)
+
+16 new operations under `/orgs/{orgSlug}/mailbox/*`: a person's own IMAP/SMTP mailbox, as in the Figbloom HR platform (`docs/MY_MAILBOX.md`). `account` (GET, PUT, DELETE), `servers`, `test`, `folders`, `messages`, `message`, `attachment`, `send`, `flags`, `move`, `delete`, `search`, `unread` and `log` (files one email on a lead, deal, company or contact). They need `mail.use` (`log` also needs `communications.create` and write access to the record) and the Communication feature, so on a V1 organisation they answer "not in your release". The password is never returned. Additive; nothing existing changed.
+
+contract-hash: 15950dceb0292c75b29bbf59ef80cd1a28c9891cca935a65a21e4b792331d18b
+
 ## 1.1.0, addendum — lead phone can be edited (1 Dec 2026)
 
 `PATCH /leads/{leadId}` accepts an optional `phone` (string up to 40 characters, or null to clear). It is saved on the lead's contact, or on its company when there is no contact, by anyone who may edit the lead, and recorded in the audit trail. Additive; nothing else changed.

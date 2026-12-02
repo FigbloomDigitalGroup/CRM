@@ -159,6 +159,14 @@ export async function buildWorldV11(prefix = "WalkV11"): Promise<WorldV11> {
   );
   if (connection) ids.connectionId = connection.id;
 
+  // A saved Meet now transcript.
+  await step("meeting transcript", () => adminDb.meetingTranscript.create({ data: { organizationId: org, membershipId: sales.membershipId, code: "weeklysync", participantName: "Sales", transcript: "We agreed to call back on Friday." } }));
+
+  // A person's own IMAP/SMTP mailbox: a sealed placeholder, never a real password.
+  await step("user mailbox", () =>
+    adminDb.userMailbox.create({ data: { organizationId: org, membershipId: sales.membershipId, email: "sales@example.test", imapHost: "mail.example.test", username: "sales@example.test", smtpHost: "mail.example.test", passwordEnc: "v1.placeholder.placeholder.placeholder" } }),
+  );
+
   // Assistant: one question and one proposal waiting for a confirmation (B6.20).
   const request = await step("assistant request", () =>
     adminDb.assistantRequest.create({ data: { organizationId: org, membershipId: sales.membershipId, question: "What is next for this lead?", answer: "Call back.", status: "ANSWERED" } }),
