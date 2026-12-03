@@ -2,6 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
+import { CRM_OPACITY, CRM_PATH, FIGBLOOM_PATH, LEAF_PATH, LOGO_ORANGE, LOGO_SKY, MARK_HEIGHT, RING, SMILE_PATH, WORD_OFFSET_X, WORD_WIDTH } from "./_shared/brandGeometry";
 
 /**
  * FIG-753: the one boundary Next.js checks when the root layout itself
@@ -28,9 +29,15 @@ export default function GlobalError({
           style={{ boxSizing: "border-box", minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
         >
           <div style={{ width: "100%", maxWidth: 440, background: "#ffffff", borderRadius: 16, padding: "32px 28px", boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
-            <p style={{ margin: "0 0 16px", fontWeight: 800, fontSize: 18 }}>
-              Figbloom<span style={{ color: "#a85d00" }}> CRM</span>
-            </p>
+            <svg role="img" aria-label="Figbloom CRM" viewBox={`0 0 ${WORD_OFFSET_X + WORD_WIDTH} ${MARK_HEIGHT}`} height={34} style={{ display: "block", margin: "0 0 16px" }}>
+              <circle cx={RING.cx} cy={RING.cy} r={RING.r} fill="none" stroke={LOGO_SKY} strokeWidth={RING.strokeWidth} />
+              <path d={SMILE_PATH} fill={LOGO_SKY} />
+              <path d={LEAF_PATH} fill={LOGO_ORANGE} />
+              <g transform={`translate(${WORD_OFFSET_X} 0)`} fill={LOGO_SKY}>
+                <path d={FIGBLOOM_PATH} />
+                <path d={CRM_PATH} fillOpacity={CRM_OPACITY} />
+              </g>
+            </svg>
             <h1 id="ge-title" style={{ fontSize: 22, lineHeight: 1.25, margin: "0 0 8px" }}>
               Something went wrong
             </h1>
