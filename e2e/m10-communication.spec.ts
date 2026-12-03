@@ -134,7 +134,7 @@ test.describe("Mail (F6.22) and Video Conference (F6.23)", () => {
     // Mail is the person's own IMAP/SMTP mailbox; with none connected it opens on Connect your mailbox.
     await expect(page.getByRole("heading", { name: "Connect your mailbox" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Record mail" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Connect" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("region", { name: "Connect your mailbox" }).getByRole("button", { name: "Connect", exact: true })).toHaveAttribute("aria-disabled", "true");
   });
 
   test("with no calendar connected, Video Conference says so and Schedule is disabled", async ({ page }) => {
