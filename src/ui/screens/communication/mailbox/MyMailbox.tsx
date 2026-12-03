@@ -1,8 +1,8 @@
 "use client";
 
-import { Archive, Flag, Link2, Forward, ImageOff, Inbox, Mail, MailOpen, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, Settings2, Star, Trash2, TriangleAlert } from "lucide-react";
+import { Archive, Eye, EyeOff, Flag, Link2, Forward, ImageOff, Inbox, Mail, MailOpen, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, Settings2, Star, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Banner, Button } from "../../../components/basics";
+import { Badge, Banner, Button, IconButton } from "../../../components/basics";
 import { Checkbox, Input, Textarea } from "../../../components/forms";
 import { ConfirmDialog, Dialog } from "../../../components/overlays";
 import { EmptyState, LoadingState } from "../../../components/states";
@@ -35,78 +35,133 @@ export function MyMailbox({ enabled }: { enabled: boolean }) {
 
 /* Connect --------------------------------------------------------------------------------------------------------------------------- */
 
+const EMAIL_OK = /^\S+@\S+\.\S+$/;
+
+/**
+ * Connect your mailbox, laid out like the Figbloom HR platform: the person's email (filled in from their sign-in), the password with a
+ * show/hide eye, and one line saying which mail server was found ("Mail server: mail.figbloom.org, port 993; sending through ..., port 465")
+ * with "Change server settings" for the rare case it is wrong. The servers are looked up as soon as there is an address, so most people only
+ * type their password. Test connection tries both reading and sending without saving; Connect saves only when logging in works.
+ */
 function ConnectPanel({ api, account, defaults, onDone, onCancel }: { api: Api; account: MailAccount | null; defaults?: { email: string; imapHost: string; imapPort: number; smtpHost: string; smtpPort: number }; onDone: () => void; onCancel?: () => void }) {
   const toast = useToast();
-  const start: ConnectForm = {
+  const [form, setForm] = useState<ConnectForm>({
     email: account?.email ?? defaults?.email ?? "",
     imapHost: account?.imapHost ?? defaults?.imapHost ?? "",
-    imapPort: account?.imapPort ?? 993,
+    imapPort: account?.imapPort ?? defaults?.imapPort ?? 993,
     username: account?.username ?? "",
     smtpHost: account?.smtpHost ?? defaults?.smtpHost ?? "",
-    smtpPort: account?.smtpPort ?? 465,
+    smtpPort: account?.smtpPort ?? defaults?.smtpPort ?? 465,
     password: "",
-  };
-  const [form, setForm] = useState<ConnectForm>(start);
-  const [advanced, setAdvanced] = useState(Boolean(account));
+  });
+  const [advanced, setAdvanced] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [note, setNote] = useState<{ tone: "info" | "warning" | "danger" | "success"; text: string } | null>(null);
   const [finding, setFinding] = useState(false);
+  // once the person has typed a server name themselves, a lookup never overwrites it
+  const edited = useRef(Boolean(account));
   const set = (patch: Partial<ConnectForm>) => setForm((f) => ({ ...f, ...patch }));
-  const body = () => ({ ...form, username: form.username.trim() || form.email.trim(), password: form.password });
 
-  async function find() {
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return;
+  async function find(email: string) {
+    if (!EMAIL_OK.test(email.trim()) || edited.current) return;
     setFinding(true);
     try {
-      const found = await api.servers(form.email.trim());
-      set({ imapHost: found.imapHost, imapPort: found.imapPort, smtpHost: found.smtpHost, smtpPort: found.smtpPort });
-      setNote(found.note ? { tone: found.supported ? "info" : "warning", text: found.note } : found.found === null ? { tone: "warning", text: "We could not confirm the mail server for this address. Check the server names under More settings." } : null);
-    } catch (e) {
-      setNote({ tone: "warning", text: mailMessageOf(e) });
+      const found = await api.servers(email.trim());
+      if (!edited.current) set({ imapHost: found.imapHost, imapPort: found.imapPort, smtpHost: found.smtpHost, smtpPort: found.smtpPort });
+      setNote(found.note ? { tone: found.supported ? "info" : "warning", text: found.note } : null);
+    } catch {
+      // the lookup is a convenience: the suggested server stays, and "Change server settings" is there
     } finally {
       setFinding(false);
     }
   }
+  useEffect(() => {
+    if (!account) void find(form.email);
+    // the address from the sign-in is looked up once, when the panel opens
+  }, []);
 
+  const body = () => ({ ...form, email: form.email.trim(), username: form.username.trim() || form.email.trim(), password: form.password });
   const busy = api.test.isPending || api.save.isPending;
-  const missing = !form.email.trim() || !form.imapHost.trim() || (!form.password && !account);
+  const missing = !EMAIL_OK.test(form.email.trim()) ? "Enter your email address." : !form.password && !account ? "Enter your mailbox password." : !form.imapHost.trim() ? "Enter your mail server under Change server settings." : undefined;
 
   return (
-    <div className="fb-mbx__connect">
-      <h2>{account ? "Change server settings" : "Connect your mailbox"}</h2>
-      <p>Read and send your own email here, with the mailbox you already use. Your password is stored encrypted and never shown again. Nothing is copied: each time, we sign in to your mail server, do one thing and sign out.</p>
-      {note ? <Banner tone={note.tone} title={note.tone === "success" ? "Connected" : "Note"}>{note.text}</Banner> : null}
-      <div className="fb-mbx__form">
-        <Input label="Email address" required type="email" autoComplete="email" value={form.email} onChange={(e) => set({ email: e.target.value })} onBlur={() => !account && !form.imapHost && void find()} />
-        <Input label={account ? "Password (leave empty to keep the saved one)" : "Password"} required={!account} type="password" autoComplete="current-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />
-        <div className="fb-mbx__row">
-          <Button variant="ghost" onClick={() => void find()} disabledReason={finding ? "Looking up your mail server." : !/^\S+@\S+\.\S+$/.test(form.email.trim()) ? "Enter your email address first." : undefined}>Find my mail server</Button>
-          <Button variant="link" onClick={() => setAdvanced((a) => !a)}>{advanced ? "Hide" : "More"} settings</Button>
+    <section className="fb-mbx__connect" aria-labelledby="fb-mbx-connect-title">
+      <div className="fb-mbx__connecthead">
+        <span className="fb-mbx__connecticon" aria-hidden="true"><Mail size={20} /></span>
+        <div>
+          <h2 id="fb-mbx-connect-title">{account ? "Change your mailbox settings" : "Connect your mailbox"}</h2>
+          <p>Read and send your work email here. Enter your email address and its password; your password is stored encrypted and only you can use this mailbox.</p>
         </div>
-        {advanced || !form.imapHost ? (
-          <>
+      </div>
+
+      {note ? <Banner tone={note.tone} title={note.tone === "success" ? "Connected" : note.tone === "danger" ? "It did not work" : "Note"}>{note.text}</Banner> : null}
+
+      <div className="fb-mbx__form">
+        <Input
+          label="Email address"
+          required
+          type="email"
+          autoComplete="email"
+          value={form.email}
+          onChange={(e) => set({ email: e.target.value })}
+          onBlur={() => void find(form.email)}
+        />
+        <div>
+          <div className="fb-mbx__pw">
+            <Input
+              label={account ? "Password (leave empty to keep the saved one)" : "Password"}
+              required={!account}
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={form.password}
+              onChange={(e) => set({ password: e.target.value })}
+            />
+            <IconButton className="fb-mbx__eye" label={showPassword ? "Hide password" : "Show password"} pressed={showPassword} onClick={() => setShowPassword((v) => !v)}>
+              {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </IconButton>
+          </div>
+          <p className="fb-mbx__hint">The password you use for webmail or your mail app.</p>
+        </div>
+
+        <p className="fb-mbx__server" aria-live="polite">
+          {form.imapHost ? (
+            <>
+              Mail server: <strong>{form.imapHost}</strong>, port {form.imapPort}; sending through {form.smtpHost || form.imapHost}, port {form.smtpPort}.
+            </>
+          ) : finding ? (
+            "Looking for your mail server..."
+          ) : (
+            "We could not find your mail server yet. Open Change server settings to enter it."
+          )}
+          <br />
+          <button type="button" className="fb-mbx__link" aria-expanded={advanced} onClick={() => setAdvanced((v) => !v)}>Change server settings</button>
+        </p>
+
+        {advanced ? (
+          <div className="fb-mbx__advanced">
             <Input label="Username" help="Usually your full email address." value={form.username} placeholder={form.email} onChange={(e) => set({ username: e.target.value })} />
             <div className="fb-mbx__row">
-              <Input label="Incoming mail server (IMAP)" required value={form.imapHost} onChange={(e) => set({ imapHost: e.target.value })} />
-              <Input label="Port" inputMode="numeric" value={String(form.imapPort)} help="993 (SSL/TLS) or 143" onChange={(e) => set({ imapPort: Number(e.target.value) || 0 })} />
+              <Input label="Incoming mail server (IMAP)" required value={form.imapHost} onChange={(e) => { edited.current = true; set({ imapHost: e.target.value }); }} />
+              <Input label="Port" inputMode="numeric" value={String(form.imapPort)} help="993 (SSL/TLS) or 143" onChange={(e) => { edited.current = true; set({ imapPort: Number(e.target.value) || 0 }); }} />
             </div>
             <div className="fb-mbx__row">
-              <Input label="Outgoing mail server (SMTP)" value={form.smtpHost} onChange={(e) => set({ smtpHost: e.target.value })} />
-              <Input label="Port" inputMode="numeric" value={String(form.smtpPort)} help="465, 587, 25 or 2525" onChange={(e) => set({ smtpPort: Number(e.target.value) || 0 })} />
+              <Input label="Outgoing mail server (SMTP)" value={form.smtpHost} onChange={(e) => { edited.current = true; set({ smtpHost: e.target.value }); }} />
+              <Input label="Port" inputMode="numeric" value={String(form.smtpPort)} help="465, 587, 25 or 2525" onChange={(e) => { edited.current = true; set({ smtpPort: Number(e.target.value) || 0 }); }} />
             </div>
-          </>
+          </div>
         ) : null}
       </div>
-      <div className="fb-mbx__row fb-mbx__row--end">
-        {onCancel ? <Button onClick={onCancel}>Cancel</Button> : null}
+
+      <div className="fb-mbx__actions">
         <Button
-          disabledReason={busy ? "Working." : missing ? "Fill in your email, password and mail server." : undefined}
+          disabledReason={busy ? "Working." : missing}
           onClick={() => api.test.mutate(body(), { onSuccess: (r) => setNote({ tone: r.ok ? "success" : "danger", text: r.message }), onError: (e) => setNote({ tone: "danger", text: mailMessageOf(e) }) })}
         >
           Test connection
         </Button>
         <Button
           variant="primary"
-          disabledReason={busy ? "Connecting." : missing ? "Fill in your email, password and mail server." : undefined}
+          disabledReason={busy ? "Connecting." : missing}
           onClick={() =>
             api.save.mutate(body(), {
               onSuccess: (r) => {
@@ -117,10 +172,11 @@ function ConnectPanel({ api, account, defaults, onDone, onCancel }: { api: Api; 
             })
           }
         >
-          {account ? "Save" : "Connect mailbox"}
+          {account ? "Save" : "Connect"}
         </Button>
+        {onCancel ? <Button variant="ghost" onClick={onCancel}>Cancel</Button> : null}
       </div>
-    </div>
+    </section>
   );
 }
 

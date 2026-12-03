@@ -19,6 +19,20 @@ A person connects the mailbox they already use (for example `given@figbloom.org`
 - **Contract.** The routes are listed in `src/api/mailboxOperations.ts` as left out of the frozen V1 contract; the screen calls them with `callUncontracted`. They join the contract at the next `npm run contract:update`.
 - **Migrations.** `20261202090000_user_mailboxes` (new table, three rate-limit actions) and `20261202100000_meeting_transcripts` (new table). Run `npm run migrate:deploy` (and, on Neon, `npm run migrate:deploy:direct` then `npm run db:grant-role`).
 
+## Setup checklist: what must be true before someone can connect their webmail
+
+Do these once per environment (local, preview, production). Each one has a matching plain message in the app, so a missing step shows as a sentence, not a crash.
+
+1. **The database update is applied.** The migrations `20261202090000_user_mailboxes` and `20261202100000_meeting_transcripts` must be on that environment's database. Migrations are never automatic (`docs/MVP_HANDOVER.md`). Without them Mail > My mailbox says "Mailboxes are not set up on this system yet (a database update is waiting to be applied)".
+   - Local: `npm run migrate:deploy`.
+   - Neon (the live test system), from a trusted computer, with `DIRECT_URL` set to the **direct** (non-pooled) owner URL: `npm run migrate:deploy:direct`, then `npm run db:grant-role` (grants the app role rights on the new tables; it does not change any password), then `npx prisma migrate status`. Check: the count in `prisma/migrations/` equals `select count(*) from _prisma_migrations`.
+2. **`INTEGRATION_ENCRYPTION_KEY` is set** (base64 of 32 random bytes: `openssl rand -base64 32`). It seals the saved mailbox password and derives the private video-room names. Without it, Connect says "Saving a mailbox password is not set up on this server yet". Keep the same value for good: changing it makes every saved password unreadable (people must connect again).
+3. **The person can use mail.** The role needs `mail.use` (Management, Sales and Delivery have it) and the Communication feature must be on for the organisation.
+4. **The mail host accepts a password login over IMAP and SMTP.** Most cPanel and hosted business mail does. Google needs an app password (2-Step Verification, then myaccount.google.com/apppasswords); Microsoft 365 and Outlook.com do not allow it, so use "Record mail" with the Microsoft sign-in instead. The server name must be a public host name (private networks are refused); ports: IMAP 993 or 143, SMTP 465, 587, 25 or 2525.
+5. **Optional, for Meet now:** `JITSI_DOMAIN` and, for 8x8.vc, `JITSI_VPAAS_MAGIC_COOKIE`. For summaries: `ANTHROPIC_API_KEY` (and optionally `ASSISTANT_MODEL`).
+
+**What the person does:** Mail > My mailbox. Their sign-in email is filled in and the mail server is looked up for them ("Mail server: mail.example.org, port 993; sending through mail.example.org, port 465"). They type their webmail password, press Test connection (tries reading and sending, saves nothing), then Connect. If the server is wrong, "Change server settings" lets them correct it.
+
 ### If it says "Your saved mailbox password can't be read"
 
 The key that sealed the password is not the key now on the server. Set the same `INTEGRATION_ENCRYPTION_KEY` as before, or disconnect and connect again. (HR shows the same message when its `MAIL_SERVER_ENCRYPTION_KEY` changes.)
