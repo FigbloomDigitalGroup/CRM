@@ -7018,6 +7018,61 @@
       "additionalProperties": false
     }
   },
+  "POST /api/orgs/{orgSlug}/social/connections/start": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "INSTAGRAM",
+            "FACEBOOK",
+            "TIKTOK"
+          ]
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "POST /api/orgs/{orgSlug}/social/publish": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "connectionId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2200
+        },
+        "imageUrl": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000,
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "connectionId",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
   "POST /api/orgs/{orgSlug}/sync/batch": {
     "body": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

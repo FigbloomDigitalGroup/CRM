@@ -1,7 +1,6 @@
 import { canUseResource, resolveScope } from "@/auth/permissions";
 import { canViewTeamPage } from "@/auth/teamAccess";
 import type { NavIcon, NavItem, NavSection, QuickCreateItem } from "./navModel";
-import { unreadSocialThreads } from "@/ui/screens/social/demo/data";
 import { SETTINGS_ROOT } from "@/lib/settingsLinks";
 
 /**
@@ -137,7 +136,7 @@ export function buildNav(input: NavInput): NavSection[] {
       icon: d.icon,
       tint: d.tint,
       exact: d.exact,
-      badge: input.badges?.[d.key] || (d.key === "social-inbox" ? unreadSocialThreads() : undefined) || undefined,
+      badge: input.badges?.[d.key] || undefined,
     })),
   })).filter((s) => s.items.length > 0);
 }

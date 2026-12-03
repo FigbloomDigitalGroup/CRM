@@ -249,6 +249,9 @@
       "name": "Settings"
     },
     {
+      "name": "Social"
+    },
+    {
       "name": "Support"
     },
     {
@@ -6249,7 +6252,27 @@
                       },
                       "previousValue": {},
                       "newValue": {},
-                      "metadata": {},
+                      "metadata": {
+                        "type": "object",
+                        "properties": {
+                          "on": {
+                            "type": "string"
+                          },
+                          "mentions": {
+                            "type": "integer"
+                          },
+                          "commentId": {
+                            "type": "string"
+                          },
+                          "fileName": {
+                            "type": "string"
+                          },
+                          "attachmentId": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
                       "createdAt": {
                         "type": "string",
                         "format": "date-time"
@@ -56315,7 +56338,18 @@
             },
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": true
+                }
               }
             }
           },
@@ -56407,7 +56441,47 @@
             },
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "nullable": true,
+                      "description": "Observed as null in the reference example."
+                    },
+                    "defaults": {
+                      "type": "object",
+                      "properties": {
+                        "email": {
+                          "type": "string"
+                        },
+                        "imapHost": {
+                          "type": "string"
+                        },
+                        "imapPort": {
+                          "type": "integer"
+                        },
+                        "smtpHost": {
+                          "type": "string"
+                        },
+                        "smtpPort": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "email",
+                        "imapHost",
+                        "imapPort",
+                        "smtpHost",
+                        "smtpPort"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "defaults"
+                  ],
+                  "additionalProperties": true
+                }
               }
             }
           },
@@ -57896,7 +57970,22 @@
             },
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connected": {
+                      "type": "boolean"
+                    },
+                    "unread": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "connected",
+                    "unread"
+                  ],
+                  "additionalProperties": true
+                }
               }
             }
           },
@@ -85646,6 +85735,522 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/orgs/{orgSlug}/social/connections/{connectionId}": {
+      "delete": {
+        "operationId": "deleteSocialConnectionsByConnectionId",
+        "summary": "DELETE /social/connections/{connectionId}",
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`denial` explains who can).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this organisation, or hidden from this role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-contract-source": "derived",
+        "x-allowed-roles": [
+          "MANAGEMENT"
+        ],
+        "x-role-outcomes": {
+          "MANAGEMENT": "H",
+          "SALES": "D",
+          "DELIVERY": "D",
+          "FINANCE": "D",
+          "RESTRICTED_TECHNICAL": "D"
+        }
+      }
+    },
+    "/api/orgs/{orgSlug}/social/connections/start": {
+      "post": {
+        "operationId": "postSocialConnectionsStart",
+        "summary": "POST /social/connections/start",
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "INSTAGRAM",
+                      "FACEBOOK",
+                      "TIKTOK"
+                    ]
+                  }
+                },
+                "required": [
+                  "provider"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (`fieldErrors` lists the fields).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`denial` explains who can).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this organisation, or hidden from this role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-contract-source": "derived",
+        "x-allowed-roles": [
+          "MANAGEMENT"
+        ],
+        "x-role-outcomes": {
+          "MANAGEMENT": "V",
+          "SALES": "D",
+          "DELIVERY": "D",
+          "FINANCE": "D",
+          "RESTRICTED_TECHNICAL": "D"
+        }
+      }
+    },
+    "/api/orgs/{orgSlug}/social/overview": {
+      "get": {
+        "operationId": "getSocialOverview",
+        "summary": "GET /social/overview",
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "canManage": {
+                      "type": "boolean"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "configured": {
+                            "type": "boolean"
+                          },
+                          "canPublish": {
+                            "type": "boolean"
+                          },
+                          "connection": {
+                            "nullable": true,
+                            "description": "Observed as null in the reference example."
+                          },
+                          "snapshot": {
+                            "nullable": true,
+                            "description": "Observed as null in the reference example."
+                          },
+                          "error": {
+                            "nullable": true,
+                            "description": "Observed as null in the reference example."
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "name",
+                          "configured",
+                          "canPublish"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "connectedCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "canManage",
+                    "accounts",
+                    "connectedCount"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`denial` explains who can).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this organisation, or hidden from this role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-contract-source": "derived",
+        "x-allowed-roles": [
+          "MANAGEMENT"
+        ],
+        "x-role-outcomes": {
+          "MANAGEMENT": "A",
+          "SALES": "D",
+          "DELIVERY": "D",
+          "FINANCE": "D",
+          "RESTRICTED_TECHNICAL": "D"
+        }
+      }
+    },
+    "/api/orgs/{orgSlug}/social/publish": {
+      "post": {
+        "operationId": "postSocialPublish",
+        "summary": "POST /social/publish",
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "connectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2200
+                  },
+                  "imageUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "connectionId",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (`fieldErrors` lists the fields).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`denial` explains who can).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this organisation, or hidden from this role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-contract-source": "derived",
+        "x-allowed-roles": [
+          "MANAGEMENT"
+        ],
+        "x-role-outcomes": {
+          "MANAGEMENT": "H",
+          "SALES": "D",
+          "DELIVERY": "D",
+          "FINANCE": "D",
+          "RESTRICTED_TECHNICAL": "D"
         }
       }
     },

@@ -1,11 +1,14 @@
-import { notFound } from "next/navigation";
+import { hasPermission } from "@/auth/context";
 import { resolveRequestContext } from "@/auth/requestContext";
-import { SocialInbox, socialScreensEnabled } from "@/ui/screens/social";
+import { getSocialOverview } from "@/services/socialConnectionService";
+import { SocialInbox } from "@/ui/screens/social";
 
-/** Social media, unified inbox (UC-S4 to UC-S6), on demo data: a 404 unless demo screens are switched on. The screen explains no-access itself. */
+/** Social media: shows only what the connected accounts report, or the Connect prompt when none is connected. The screen explains no-access itself. */
+export const dynamic = "force-dynamic";
+
 export default async function Page({ params }: { params: Promise<{ orgSlug: string }> }) {
   const { orgSlug } = await params;
-  await resolveRequestContext(orgSlug);
-  if (!socialScreensEnabled()) notFound();
-  return <SocialInbox />;
+  const ctx = await resolveRequestContext(orgSlug);
+  const data = hasPermission(ctx, "social.view") ? await getSocialOverview(ctx) : null;
+  return <SocialInbox data={data} />;
 }

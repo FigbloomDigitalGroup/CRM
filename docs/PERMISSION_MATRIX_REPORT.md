@@ -309,6 +309,22 @@ On a V1 organisation every V1.1 route answers D (not in the release). Who may us
 | `GET /leads/pool` | A | A | D | D | D |
 | `GET /look` | A | A | A | A | A |
 | `PATCH /look` | V | D | D | D | D |
+| `DELETE /mailbox/account` | D | D | D | D | D |
+| `GET /mailbox/account` | D | D | D | D | D |
+| `PUT /mailbox/account` | D | D | D | D | D |
+| `GET /mailbox/attachment` | D | D | D | D | D |
+| `POST /mailbox/delete` | D | D | D | D | D |
+| `POST /mailbox/flags` | D | D | D | D | D |
+| `GET /mailbox/folders` | D | D | D | D | D |
+| `POST /mailbox/log` | D | D | D | D | D |
+| `GET /mailbox/message` | D | D | D | D | D |
+| `GET /mailbox/messages` | D | D | D | D | D |
+| `POST /mailbox/move` | D | D | D | D | D |
+| `GET /mailbox/search` | D | D | D | D | D |
+| `POST /mailbox/send` | D | D | D | D | D |
+| `GET /mailbox/servers` | D | D | D | D | D |
+| `POST /mailbox/test` | D | D | D | D | D |
+| `GET /mailbox/unread` | D | D | D | D | D |
 | `DELETE /me/avatar` | A | A | A | A | A |
 | `POST /me/avatar` | H | H | H | H | H |
 | `GET /me/notification-preferences` | A | A | A | A | A |
@@ -473,6 +489,10 @@ On a V1 organisation every V1.1 route answers D (not in the release). Who may us
 | `POST /sequences/{sequenceId}/enrollments` | D | D | D | D | D |
 | `GET /settings/overview` | A | D | D | D | D |
 | `GET /signals` | A | A | A | A | A |
+| `DELETE /social/connections/{connectionId}` | H | D | D | D | D |
+| `POST /social/connections/start` | E | D | D | D | D |
+| `GET /social/overview` | A | D | D | D | D |
+| `POST /social/publish` | H | D | D | D | D |
 | `GET /support-access` | D | D | D | D | D |
 | `GET /support-access/{grantId}` | D | D | D | D | D |
 | `POST /support-access/{grantId}/decision` | D | D | D | D | D |
@@ -534,4 +554,4 @@ On a V1 organisation every V1.1 route answers D (not in the release). Who may us
 | `POST /website-lead-assignment-rules/{ruleId}/move` | A | D | D | D | D |
 | `GET /whats-new` | D | D | D | D | D |
 
-520 route and method pairs, 2600 role answers: A 682, D 1690, H 135, V 93.
+540 route and method pairs, 2700 role answers: A 683, D 1786, H 137, V 93, E 1.
