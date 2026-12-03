@@ -938,7 +938,14 @@ export interface Operations {
       entityId: string;
       previousValue: unknown;
       newValue: unknown;
-      metadata: unknown;
+      metadata: {
+        on?: string;
+        mentions?: number;
+        commentId?: string;
+        fileName?: string;
+        attachmentId?: string;
+        [key: string]: unknown;
+      };
       createdAt: string;
       [key: string]: unknown;
     }>;
@@ -7411,13 +7418,27 @@ export interface Operations {
     params: { orgSlug: string };
     query: undefined;
     body: undefined;
-    response: unknown;
+    response: {
+      ok: boolean;
+      [key: string]: unknown;
+    };
   };
   getMailboxAccount: {
     params: { orgSlug: string };
     query: undefined;
     body: undefined;
-    response: unknown;
+    response: {
+      account?: unknown | null;
+      defaults: {
+        email: string;
+        imapHost: string;
+        imapPort: number;
+        smtpHost: string;
+        smtpPort: number;
+        [key: string]: unknown;
+      };
+      [key: string]: unknown;
+    };
   };
   putMailboxAccount: {
     params: { orgSlug: string };
@@ -7515,7 +7536,11 @@ export interface Operations {
     params: { orgSlug: string };
     query: undefined;
     body: undefined;
-    response: unknown;
+    response: {
+      connected: boolean;
+      unread: number;
+      [key: string]: unknown;
+    };
   };
   removeMyAvatar: {
     params: { orgSlug: string };
@@ -11018,6 +11043,50 @@ export interface Operations {
       [key: string]: unknown;
     };
   };
+  deleteSocialConnectionsByConnectionId: {
+    params: { orgSlug: string; connectionId: string };
+    query: undefined;
+    body: undefined;
+    response: unknown;
+  };
+  postSocialConnectionsStart: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      provider: "INSTAGRAM" | "FACEBOOK" | "TIKTOK";
+    };
+    response: unknown;
+  };
+  getSocialOverview: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: undefined;
+    response: {
+      canManage: boolean;
+      accounts: Array<{
+        provider: string;
+        name: string;
+        configured: boolean;
+        canPublish: boolean;
+        connection?: unknown | null;
+        snapshot?: unknown | null;
+        error?: unknown | null;
+        [key: string]: unknown;
+      }>;
+      connectedCount: number;
+      [key: string]: unknown;
+    };
+  };
+  postSocialPublish: {
+    params: { orgSlug: string };
+    query: undefined;
+    body: {
+      connectionId: string;
+      text: string;
+      imageUrl?: string | null;
+    };
+    response: unknown;
+  };
   getSupportAccess: {
     params: { orgSlug: string };
     query: undefined;
@@ -12811,6 +12880,10 @@ export const operations = {
   postSequencesBySequenceIdEnrollments: { method: "POST", path: "/api/orgs/{orgSlug}/sequences/{sequenceId}/enrollments", tag: "Sequences", summary: "POST /sequences/{sequenceId}/enrollments", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT","SALES","DELIVERY","RESTRICTED_TECHNICAL"] },
   getSettingsOverview: { method: "GET", path: "/api/orgs/{orgSlug}/settings/overview", tag: "Settings", summary: "Settings landing page: profile, member counts by state, integration states (Management)", contentType: "json", errors: [401,403], allowedRoles: ["MANAGEMENT"] },
   getSignals: { method: "GET", path: "/api/orgs/{orgSlug}/signals", tag: "Dashboard", summary: "Adoption, stalled deals, deals past close date and overdue tasks (stored values; sections by role)", contentType: "json", errors: [401,403], allowedRoles: ["MANAGEMENT","SALES","DELIVERY","FINANCE","RESTRICTED_TECHNICAL"] },
+  deleteSocialConnectionsByConnectionId: { method: "DELETE", path: "/api/orgs/{orgSlug}/social/connections/{connectionId}", tag: "Social", summary: "DELETE /social/connections/{connectionId}", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT"] },
+  postSocialConnectionsStart: { method: "POST", path: "/api/orgs/{orgSlug}/social/connections/start", tag: "Social", summary: "POST /social/connections/start", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT"] },
+  getSocialOverview: { method: "GET", path: "/api/orgs/{orgSlug}/social/overview", tag: "Social", summary: "GET /social/overview", contentType: "json", errors: [401,403,404], allowedRoles: ["MANAGEMENT"] },
+  postSocialPublish: { method: "POST", path: "/api/orgs/{orgSlug}/social/publish", tag: "Social", summary: "POST /social/publish", contentType: "json", errors: [400,401,403,404], allowedRoles: ["MANAGEMENT"] },
   getSupportAccess: { method: "GET", path: "/api/orgs/{orgSlug}/support-access", tag: "Support Access", summary: "GET /support-access", contentType: "json", errors: [401,403,404], allowedRoles: [] },
   getSupportAccessByGrantId: { method: "GET", path: "/api/orgs/{orgSlug}/support-access/{grantId}", tag: "Support Access", summary: "GET /support-access/{grantId}", contentType: "json", errors: [401,403,404], allowedRoles: [] },
   postSupportAccessByGrantIdDecision: { method: "POST", path: "/api/orgs/{orgSlug}/support-access/{grantId}/decision", tag: "Support Access", summary: "POST /support-access/{grantId}/decision", contentType: "json", errors: [401,403,404], allowedRoles: [] },

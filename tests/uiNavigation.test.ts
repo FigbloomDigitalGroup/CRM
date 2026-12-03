@@ -72,14 +72,14 @@ describe("sidebar navigation per role", () => {
     expect(labels("SALES")).not.toContain("Approvals");
   });
 
-  it("Social media is its own group between the Sales workspace and Customers, five pages, the unread count on Unified inbox, Publishing needs social.publish", () => {
+  it("Social media is its own group between the Sales workspace and Customers, five pages, no fake unread count, Publishing needs social.publish", () => {
     const sections = (keys: string[], demoScreens = true) => buildNav({ permissionKeys: keys, membershipId: "m1", demoScreens });
     const full = sections(["social.view", "social.publish", "companies.view", "leads.view.all"]);
     expect(full.map((s) => s.key)).toEqual(["overview", "workspace", "social", "customers", "insights"]);
     const group = full.find((s) => s.key === "social")!;
     expect(group.label).toBe("Social media");
     expect(group.items.map((i) => i.label)).toEqual(["Social overview", "Unified inbox", "Publishing", "Campaigns", "Social analytics"]);
-    expect(group.items.find((i) => i.key === "social-inbox")!.badge).toBeGreaterThan(0);
+    expect(group.items.find((i) => i.key === "social-inbox")!.badge).toBeUndefined();
     expect(sections(["social.view"]).find((s) => s.key === "social")!.items.map((i) => i.label)).not.toContain("Publishing");
     expect(sections(["leads.view.all"]).some((s) => s.key === "social")).toBe(false);
     expect(sections(["social.view", "social.publish"], false).some((s) => s.key === "social")).toBe(false);

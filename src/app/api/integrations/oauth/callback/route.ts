@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handleRoute } from "@/app/api/_lib/handleRoute";
 import { resolveRequestContext } from "@/auth/requestContext";
 import { completeConnection, organizationSlugForState } from "@/services/oauthConnectionService";
+import { completeSocialConnection, isSocialState } from "@/services/socialConnectionService";
 import { settingsHref } from "@/lib/settingsLinks";
 
 // Where Google and Microsoft send the person back (FIG-1153). The one fixed redirect address registered with the providers: the
@@ -15,8 +16,19 @@ export async function GET(request: Request) {
     const slug = await organizationSlugForState(state);
     // An unknown or used state and a provider-side denial both go through the same refusal inside the service.
     const ctx = await resolveRequestContext(slug ?? "unknown");
-    if (url.searchParams.get("error")) {
+    if (url.searchParams.get("error") || url.searchParams.get("error_code")) {
+      if (await isSocialState(ctx.organizationId, state)) return NextResponse.redirect(new URL(`/o/${slug}/social?connection=denied`, url.origin));
       return NextResponse.redirect(new URL(settingsHref(slug ?? "unknown", "connect", { connection: "denied" }), url.origin));
+    }
+    // A social account (Instagram, Facebook, TikTok) is finished by its own service and lands back on the Social page.
+    if (await isSocialState(ctx.organizationId, state)) {
+      try {
+        await completeSocialConnection(ctx, { state, code });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "The connection could not be finished.";
+        return NextResponse.redirect(new URL(`/o/${slug}/social?connection=failed&reason=${encodeURIComponent(reason.slice(0, 200))}`, url.origin));
+      }
+      return NextResponse.redirect(new URL(`/o/${slug}/social?connection=connected`, url.origin));
     }
     await completeConnection(ctx, { state, code });
     return NextResponse.redirect(new URL(settingsHref(slug ?? "unknown", "connect", { connection: "connected" }), url.origin));

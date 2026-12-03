@@ -492,6 +492,10 @@ Routes new since the V1 matrix: 0. Routes closed in a V1 organisation that this 
 | `POST /sequences/{sequenceId}/enrollments` | V | V | V | D | V | opened |
 | `GET /settings/overview` | A | D | D | D | D | same |
 | `GET /signals` | A | A | A | A | A | same |
+| `DELETE /social/connections/{connectionId}` | H | D | D | D | D | same |
+| `POST /social/connections/start` | E | D | D | D | D | same |
+| `GET /social/overview` | A | D | D | D | D | same |
+| `POST /social/publish` | H | D | D | D | D | same |
 | `GET /support-access` | D | D | D | D | D | same |
 | `GET /support-access/{grantId}` | D | D | D | D | D | same |
 | `POST /support-access/{grantId}/decision` | D | D | D | D | D | same |
@@ -553,4 +557,4 @@ Routes new since the V1 matrix: 0. Routes closed in a V1 organisation that this 
 | `POST /website-lead-assignment-rules/{ruleId}/move` | A | D | D | D | D | same |
 | `GET /whats-new` | A | A | A | A | A | opened |
 
-536 route and method pairs, 2680 role answers: A 895, D 1314, H 268, V 203.
+540 route and method pairs, 2700 role answers: A 896, D 1330, H 270, V 203, E 1.

@@ -342,6 +342,18 @@
     ],
     "additionalProperties": true
   },
+  "DELETE /api/orgs/{orgSlug}/mailbox/account": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": true
+  },
   "DELETE /api/orgs/{orgSlug}/me/avatar": {
     "type": "object",
     "properties": {
@@ -1439,7 +1451,27 @@
         },
         "previousValue": {},
         "newValue": {},
-        "metadata": {},
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "string"
+            },
+            "mentions": {
+              "type": "integer"
+            },
+            "commentId": {
+              "type": "string"
+            },
+            "fileName": {
+              "type": "string"
+            },
+            "attachmentId": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -12585,6 +12617,23 @@
             },
             "provisional": {
               "type": "boolean"
+            },
+            "lastUpdate": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "byMembershipId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "byMembershipId"
+              ],
+              "additionalProperties": true
             }
           },
           "required": [
@@ -12738,6 +12787,63 @@
       "colours",
       "showLogoOnClientPages",
       "allowPersonalisation"
+    ],
+    "additionalProperties": true
+  },
+  "GET /api/orgs/{orgSlug}/mailbox/account": {
+    "type": "object",
+    "properties": {
+      "account": {
+        "nullable": true,
+        "description": "Observed as null in the reference example."
+      },
+      "defaults": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "imapHost": {
+            "type": "string"
+          },
+          "imapPort": {
+            "type": "integer"
+          },
+          "smtpHost": {
+            "type": "string"
+          },
+          "smtpPort": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "email",
+          "imapHost",
+          "imapPort",
+          "smtpHost",
+          "smtpPort"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "required": [
+      "defaults"
+    ],
+    "additionalProperties": true
+  },
+  "GET /api/orgs/{orgSlug}/mailbox/unread": {
+    "type": "object",
+    "properties": {
+      "connected": {
+        "type": "boolean"
+      },
+      "unread": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "connected",
+      "unread"
     ],
     "additionalProperties": true
   },
@@ -18172,7 +18278,119 @@
             "properties": {
               "items": {
                 "type": "array",
-                "items": {}
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "companyId": {
+                      "type": "string"
+                    },
+                    "companyName": {
+                      "type": "string"
+                    },
+                    "list": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "ownerMembershipId": {
+                      "type": "string"
+                    },
+                    "lifecycleKey": {
+                      "nullable": true,
+                      "description": "Observed as null in the reference example."
+                    },
+                    "suggestedAction": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "label",
+                        "path"
+                      ],
+                      "additionalProperties": true
+                    },
+                    "service": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "renewsOn": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "daysToRenewal": {
+                          "type": "integer"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "valueMasked": {
+                          "type": "boolean"
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "renewsOn",
+                        "daysToRenewal",
+                        "state",
+                        "value",
+                        "valueMasked",
+                        "currency"
+                      ],
+                      "additionalProperties": true
+                    },
+                    "proposal": {
+                      "nullable": true,
+                      "description": "Observed as null in the reference example."
+                    },
+                    "quietDays": {
+                      "nullable": true,
+                      "description": "Observed as null in the reference example."
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "alsoMatches": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  },
+                  "required": [
+                    "companyId",
+                    "companyName",
+                    "list",
+                    "reason",
+                    "ownerMembershipId",
+                    "suggestedAction",
+                    "service",
+                    "suggestions",
+                    "alsoMatches"
+                  ],
+                  "additionalProperties": true
+                }
               },
               "page": {
                 "type": "integer"
@@ -19585,6 +19803,62 @@
     ],
     "additionalProperties": true
   },
+  "GET /api/orgs/{orgSlug}/social/overview": {
+    "type": "object",
+    "properties": {
+      "canManage": {
+        "type": "boolean"
+      },
+      "accounts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "configured": {
+              "type": "boolean"
+            },
+            "canPublish": {
+              "type": "boolean"
+            },
+            "connection": {
+              "nullable": true,
+              "description": "Observed as null in the reference example."
+            },
+            "snapshot": {
+              "nullable": true,
+              "description": "Observed as null in the reference example."
+            },
+            "error": {
+              "nullable": true,
+              "description": "Observed as null in the reference example."
+            }
+          },
+          "required": [
+            "provider",
+            "name",
+            "configured",
+            "canPublish"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "connectedCount": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "canManage",
+      "accounts",
+      "connectedCount"
+    ],
+    "additionalProperties": true
+  },
   "GET /api/orgs/{orgSlug}/sync/status": {
     "type": "object",
     "properties": {
@@ -20478,7 +20752,10 @@
             "status": {
               "type": "string"
             },
-            "lastActiveAt": {},
+            "lastActiveAt": {
+              "type": "string",
+              "format": "date-time"
+            },
             "openLeads": {
               "type": "integer"
             },

@@ -1,6 +1,7 @@
 import { runScheduledSend, syncAllMailboxes, syncMailbox } from "../services/mailService";
 import { syncAllCalendars, syncCalendar } from "../services/meetingService";
 import { ConnectionUnavailableError, refreshExpiringConnections } from "../services/oauthConnectionService";
+import { refreshExpiringSocial } from "../services/socialConnectionService";
 import { registerJob } from "./registry";
 
 /**
@@ -17,7 +18,9 @@ registerJob({
   maxAttempts: 3,
   concurrency: 2,
   handler: async (ctx) => {
-    const result = await refreshExpiringConnections(ctx.organizationId);
+    const mail = await refreshExpiringConnections(ctx.organizationId);
+    const social = await refreshExpiringSocial(ctx.organizationId);
+    const result = { checked: mail.checked + social.checked, refreshed: mail.refreshed + social.refreshed, failed: mail.failed + social.failed };
     if (result.failed > 0) ctx.log.warn({ ...result }, "Some connections could not be refreshed");
     return result;
   },

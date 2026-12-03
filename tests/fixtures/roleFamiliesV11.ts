@@ -37,6 +37,10 @@ export const V11_MANAGEMENT_ONLY: RegExp[] = [
   under("/web-forms"),
   key("/sequence-enrollments", "GET"),
   key("/integrations/connections/organization"),
+  key("/social/connections/start"),
+  key("/social/connections/{connectionId}"),
+  key("/social/publish"),
+  key("/social/overview"),
   key("/chat/channels/{channelId}", "DELETE"),
 ];
 

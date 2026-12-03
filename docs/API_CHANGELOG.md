@@ -14,6 +14,12 @@ To change the API on purpose:
 A change that removes or renames a path, field or enum value, narrows what a role may do, or makes an optional field required is **breaking** and
 needs a new major version (`API_VERSION` in `src/api/openapi.ts`). Additions are minor. Wording-only and documentation changes are patches.
 
+## 1.1.0, addendum — connected social accounts (3 Dec 2026)
+
+Four new operations under `/orgs/{orgSlug}/social/*` for the Social pages (`docs/SOCIAL_ACCOUNTS.md`): `GET overview` (the three networks, each connected or not, and what a connected account reports; `social.view`), `POST connections/start` (returns the network's sign-in address for INSTAGRAM, FACEBOOK or TIKTOK), `DELETE connections/{connectionId}` (disconnect) and `POST publish` (post now), all three needing `social.publish`. The shared OAuth callback also finishes social sign-ins. Additive; nothing existing changed.
+
+contract-hash: 085e126bbd4e8efb4b71de2e45dddb9b1078b2ca3030a9b6e6464096b2617c8f
+
 ## 1.1.0, addendum — My mailbox (2 Dec 2026)
 
 16 new operations under `/orgs/{orgSlug}/mailbox/*`: a person's own IMAP/SMTP mailbox, as in the Figbloom HR platform (`docs/MY_MAILBOX.md`). `account` (GET, PUT, DELETE), `servers`, `test`, `folders`, `messages`, `message`, `attachment`, `send`, `flags`, `move`, `delete`, `search`, `unread` and `log` (files one email on a lead, deal, company or contact). They need `mail.use` (`log` also needs `communications.create` and write access to the record) and the Communication feature, so on a V1 organisation they answer "not in your release". The password is never returned. Additive; nothing existing changed.

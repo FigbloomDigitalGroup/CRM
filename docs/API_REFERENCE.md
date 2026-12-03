@@ -87,6 +87,7 @@ Operations marked *derived* have their request schema recorded from the route it
 - [Sequences](#sequences) (6)
 - [Session](#session) (2)
 - [Settings](#settings) (1)
+- [Social](#social) (4)
 - [Support](#support) (1)
 - [Support Access](#support-access) (5)
 - [Sync](#sync) (2)
@@ -3055,7 +3056,7 @@ Hand the company back to the rules
 `getMailboxAccount` · *derived*
 
 - **Credential:** sessionCookie; **access:** management, sales, delivery
-- **Returns:** any
+- **Returns:** `account`?: null, `defaults`: object
 - **Errors:** 401, 403, 404
 
 ### `PUT …/mailbox/account`
@@ -3072,7 +3073,7 @@ Hand the company back to the rules
 `deleteMailboxAccount` · *derived*
 
 - **Credential:** sessionCookie; **access:** management, sales, delivery
-- **Returns:** any
+- **Returns:** `ok`: boolean
 - **Errors:** 401, 403, 404
 
 ### `GET …/mailbox/attachment`
@@ -3182,7 +3183,7 @@ Hand the company back to the rules
 `getMailboxUnread` · *derived*
 
 - **Credential:** sessionCookie; **access:** management, sales, delivery
-- **Returns:** any
+- **Returns:** `connected`: boolean, `unread`: number
 - **Errors:** 401, 403, 404
 
 ## Me
@@ -4878,6 +4879,42 @@ Settings landing page: profile, member counts by state, integration states (Mana
 - **Credential:** sessionCookie; **access:** management
 - **Returns:** `profile`: object, `members`: object, `integrations`: object
 - **Errors:** 401, 403
+
+## Social
+
+### `DELETE …/social/connections/{connectionId}`
+
+`deleteSocialConnectionsByConnectionId` · *derived*
+
+- **Credential:** sessionCookie; **access:** management
+- **Returns:** any
+- **Errors:** 401, 403, 404
+
+### `POST …/social/connections/start`
+
+`postSocialConnectionsStart` · *derived*
+
+- **Credential:** sessionCookie; **access:** management
+- **Body:** `provider`: "INSTAGRAM" | "FACEBOOK" | "TIKTOK"
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
+
+### `GET …/social/overview`
+
+`getSocialOverview` · *derived*
+
+- **Credential:** sessionCookie; **access:** management
+- **Returns:** `canManage`: boolean, `accounts`: object[], `connectedCount`: number
+- **Errors:** 401, 403, 404
+
+### `POST …/social/publish`
+
+`postSocialPublish` · *derived*
+
+- **Credential:** sessionCookie; **access:** management
+- **Body:** `connectionId`: string, `text`: string, `imageUrl`?: string | null
+- **Returns:** any
+- **Errors:** 400, 401, 403, 404
 
 ## Support
 

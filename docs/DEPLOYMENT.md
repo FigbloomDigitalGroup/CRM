@@ -113,6 +113,8 @@ by whether an environment needs it:
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Optional | Required to offer Gmail and Google Calendar | Unset: the Google connection is unavailable (feature disabled). Register `${APP_BASE_URL}/api/integrations/oauth/callback` as the redirect address; there is no separate redirect variable, it derives from `APP_BASE_URL`. |
 | `MICROSOFT_OAUTH_CLIENT_ID` / `MICROSOFT_OAUTH_CLIENT_SECRET` | Optional | Required to offer Outlook | Unset: the Microsoft connection is unavailable. Same redirect address. |
 | `MICROSOFT_OAUTH_TENANT` | Optional | Optional | Default `common`. |
+| `META_OAUTH_CLIENT_ID` / `META_OAUTH_CLIENT_SECRET` | Optional | Required to connect Instagram and Facebook on the Social pages | Unset: those Connect buttons say "Not set up yet". Same redirect address. See `docs/SOCIAL_ACCOUNTS.md`. |
+| `TIKTOK_OAUTH_CLIENT_KEY` / `TIKTOK_OAUTH_CLIENT_SECRET` | Optional | Required to connect TikTok | Unset: the TikTok Connect button says "Not set up yet". Same redirect address. |
 | `ANTHROPIC_API_KEY` | Optional | Required for the assistant and business-card reader | Unset: the assistant says it is not set up; the card reader falls back to typing. Also needs `@anthropic-ai/sdk` installed. |
 | `ASSISTANT_MODEL` | Optional | Optional | Claude model id for the assistant. Code default is `claude-opus-5-5` today (the decision says Sonnet; see `docs/M13_CLOSEOUT.md`). |
 | `TRUSTED_PROXY_HOPS` | Optional | Required behind a proxy | Number of trusted proxy hops. When unset, `X-Forwarded-For` is ignored (per-IP limits then have no key). |

@@ -263,7 +263,7 @@ export async function listConnections(ctx: AuthContext) {
 export async function listOrganizationConnections(ctx: AuthContext) {
   requirePermission(ctx, "configuration.manage");
   const rows = await adminDb.oAuthConnection.findMany({
-    where: { organizationId: ctx.organizationId, revokedAt: null },
+    where: { organizationId: ctx.organizationId, revokedAt: null, kind: { not: "SOCIAL" } },
     orderBy: { createdAt: "asc" },
   });
   const members = await adminDb.membership.findMany({
@@ -417,7 +417,7 @@ export async function recordSyncResult(connectionId: string, result: { ok: true;
 export async function refreshExpiringConnections(organizationId: string) {
   const soon = new Date(Date.now() + 10 * 60_000);
   const rows = await adminDb.oAuthConnection.findMany({
-    where: { organizationId, status: "CONNECTED", revokedAt: null, tokenExpiresAt: { lt: soon } },
+    where: { organizationId, status: "CONNECTED", revokedAt: null, kind: { not: "SOCIAL" }, tokenExpiresAt: { lt: soon } },
     select: { id: true },
   });
   let refreshed = 0;
