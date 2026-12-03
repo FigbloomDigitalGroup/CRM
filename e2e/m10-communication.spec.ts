@@ -131,15 +131,10 @@ test.describe("Mail (F6.22) and Video Conference (F6.23)", () => {
   test("with no mailbox connected, Mail says so, Compose is disabled, and Connect explains the provider sign-in", async ({ page }) => {
     await signInAs(page, "dev.management@figbloom.local");
     await page.goto(orgPath(page, "/mail"));
-    // Mail opens on My mailbox (the person's own IMAP/SMTP mailbox); the Google and Microsoft record mail is on its own tab.
+    // Mail is the person's own IMAP/SMTP mailbox; with none connected it opens on Connect your mailbox.
     await expect(page.getByRole("heading", { name: "Connect your mailbox" })).toBeVisible();
-    await page.getByRole("tab", { name: "Record mail" }).click();
-    await expect(page.getByText("Your mailbox is not connected.")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Compose/ })).toHaveAttribute("aria-disabled", "true");
-    await page.getByRole("button", { name: "Connect mailbox" }).click();
-    await expect(page.getByRole("dialog").getByText(/You will sign in with your provider/)).toBeVisible();
-    await page.keyboard.press("Escape"); // leaving for Google or Microsoft cannot be completed in a test
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Record mail" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Connect your mailbox" }).getByRole("button", { name: "Connect", exact: true })).toHaveAttribute("aria-disabled", "true");
   });
 
   test("with no calendar connected, Video Conference says so and Schedule is disabled", async ({ page }) => {

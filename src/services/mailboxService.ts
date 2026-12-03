@@ -58,7 +58,7 @@ import {
   type FoundServers,
   type SendInput,
 } from "../integrations/mailbox/imap";
-import { openSecret, sealSecret } from "../lib/secretBox";
+import { SecretBoxError, openSecret, sealSecret } from "../lib/secretBox";
 import { recordAuditEvent } from "../repositories/auditEvents";
 import { createCommunication as createCommunicationRecord, findCommunicationByReference } from "../repositories/communications";
 import { touchDealActivity } from "../repositories/deals";
@@ -107,14 +107,33 @@ function need(ctx: AuthContext): void {
   requirePermission(ctx, "mail.use");
 }
 
+const NOT_SET_UP = "Mailboxes are not set up on this system yet (a database update is waiting to be applied). Ask your administrator to run the latest database migrations.";
+const NO_KEY = "Saving a mailbox password is not set up on this server yet (the encryption key is missing). Ask your administrator to set INTEGRATION_ENCRYPTION_KEY.";
+
 async function loadBox(ctx: AuthContext): Promise<UserMailbox | null> {
-  return withOrgContext(ctx.organizationId, (tx) => tx.userMailbox.findUnique({ where: { organizationId_membershipId: { organizationId: ctx.organizationId, membershipId: ctx.membershipId } } }));
+  try {
+    return await withOrgContext(ctx.organizationId, (tx) => tx.userMailbox.findUnique({ where: { organizationId_membershipId: { organizationId: ctx.organizationId, membershipId: ctx.membershipId } } }));
+  } catch (err) {
+    // P2021: the table is not in the database, because the migration has not been run there. Say so in plain words instead of a crash.
+    if ((err as { code?: string })?.code === "P2021") throw mailError(503, NOT_SET_UP);
+    throw err;
+  }
 }
 
 /** The signed-in person's name and sign-in email (the membership's user). */
 async function whoAmI(ctx: AuthContext): Promise<{ name: string; email: string }> {
   const row = await withOrgContext(ctx.organizationId, (tx) => tx.membership.findFirst({ where: { id: ctx.membershipId, organizationId: ctx.organizationId }, select: { user: { select: { name: true, email: true } } } }));
   return { name: row?.user.name ?? "", email: row?.user.email ?? "" };
+}
+
+/** Seals the password; with no encryption key on the server nothing is stored, and the person is told why in plain words. */
+function sealPassword(password: string, binding: string): string {
+  try {
+    return sealSecret(password, binding);
+  } catch (err) {
+    if (err instanceof SecretBoxError) throw mailError(503, NO_KEY);
+    throw err;
+  }
 }
 
 function passwordOf(ctx: AuthContext, box: UserMailbox): string {
@@ -271,7 +290,7 @@ export async function saveMailbox(ctx: AuthContext, body: unknown) {
     username: input.username,
     smtpHost: input.smtpHost,
     smtpPort: input.smtpPort,
-    passwordEnc: sealSecret(input.password, bindingFor(ctx.organizationId, ctx.membershipId)),
+    passwordEnc: sealPassword(input.password, bindingFor(ctx.organizationId, ctx.membershipId)),
     connectedAt: sameServer && existing ? existing.connectedAt : new Date(),
     lastOkAt: new Date(),
     lastError: null,
