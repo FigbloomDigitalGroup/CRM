@@ -52,7 +52,7 @@
 .fb-pl-brand-mark { width: 26px; height: 32px; object-fit: contain; }
 .fb-pl-brand-name { font-size: 17px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
 .fb-pl-brand-name span { font-weight: 400; color: #ff9400; }
-.fb-pl-brand-sub { font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.1em; color: #c9b8ec; }
+.fb-pl-brand-sub { font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.1em; color: #c9b8ec; margin-top: 6px; }
 .fb-pl-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; }
 .fb-pl-nav-link { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px; background: transparent; color: #fff; font-size: 14px; font-weight: 500; white-space: nowrap; text-decoration: none; }
 .fb-pl-nav-link:hover { background: rgba(255, 255, 255, 0.08); text-decoration: none; }

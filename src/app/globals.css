@@ -1531,6 +1531,33 @@ details.card ul {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
 }
 
+/* The Figbloom CRM logo (src/app/_shared/BrandLogo.tsx): the Figbloom HR icon, "Figbloom" and a lighter "CRM". Loaded on every page, including the sign-in side pages. */
+.fb-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8em;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.fb-logo__mark,
+.fb-logo__word {
+  flex: none;
+  display: block;
+}
+
+.fb-logo--dark {
+  color: #fff;
+}
+
+.fb-logo--light {
+  color: #336182;
+}
+
+:root[data-theme="dark"] .fb-logo--light {
+  color: #a9cbe3;
+}
+
 .auth-brand {
   display: flex;
   align-items: center;
@@ -1661,37 +1688,33 @@ details.card ul {
   top: 56px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 24px;
 }
 
+/* The logo is the plain white lockup (the Figbloom HR icon and wordmark): no round chip behind it. */
 .lg-logochip {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.18);
   display: grid;
   place-items: center;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
 .lg-mark-sm {
-  height: 30px;
+  height: 41px;
   width: auto;
   color: #fff;
 }
 
 .lg-lock b {
-  font-size: 25px;
-  font-weight: 700;
-  letter-spacing: -0.6px;
+  font-family: var(--font-logo), "Outfit", system-ui, sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1;
 }
 
 .lg-lock b span {
-  color: var(--brand-orange);
-  font-weight: 400;
-  margin-left: 4px;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 300;
+  margin-left: 0;
 }
 
 /* art stage */

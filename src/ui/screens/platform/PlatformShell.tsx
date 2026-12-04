@@ -4,7 +4,7 @@ import { AlertTriangle, Building2, ChevronDown, FileText, History, Home, Layers,
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BrandMark } from "@/app/_shared/BrandMark";
+import { FigbloomLogo } from "@/app/_shared/BrandLogo";
 import { cx } from "./kit";
 import { isPending, searchOrgs } from "./logic";
 import { usePlatformTheme } from "./PlatformRoot";
@@ -80,11 +80,8 @@ export function PlatformShell({ identity, signOut, children }: { identity: Platf
     <div className="fb-pl-body" data-fb-shell="platform">
       <aside className="fb-pl-side" aria-label="Platform navigation">
         <div className="fb-pl-brand">
-          <BrandMark className="fb-pl-brand-mark" />
           <div>
-            <div className="fb-pl-brand-name">
-              Figbloom <span>CRM</span>
-            </div>
+            <FigbloomLogo size={19} tone="dark" />
             <div className="fb-pl-brand-sub">PLATFORM</div>
           </div>
         </div>

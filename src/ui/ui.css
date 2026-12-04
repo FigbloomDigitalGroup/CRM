@@ -408,14 +408,7 @@ textarea.fb-input { padding: var(--space-3); min-height: 96px; resize: vertical;
 .fb-sidebar__brand { display: flex; align-items: center; gap: 10px; padding: 0 14px 6px 21px; min-height: 72px; font-size: 23px; font-weight: 700; letter-spacing: -0.035em; white-space: nowrap; }
 .fb-sidebar__brand .brand-mark { width: 32px; height: 54px; color: #fff; flex: none; display: block; }
 .fb-iconbtn svg, .fb-btn svg, .fb-menuitem svg, .fb-navlink svg, .fb-empty__icon svg, .fb-tl__icon svg { flex: none; }
-/* The logo (Figbloom CRM, matched to Figbloom HR) */
-.fb-logo { display: inline-flex; align-items: center; gap: 0.85em; white-space: nowrap; font-family: var(--font-logo), "Outfit", sans-serif; line-height: 1; }
-.fb-logo__mark { flex: none; display: block; }
-.fb-logo__word { display: inline-flex; align-items: baseline; letter-spacing: 0; padding-top: 0.04em; }
-.fb-logo__word b { font-weight: 600; color: inherit; }
-.fb-logo__word i { font-style: normal; font-weight: 300; color: #ff9400; }
-/* On the Sky sidebar (#1C4E6E) the brand orange is 4.0:1; this lighter orange clears 4.5:1 (axe color-contrast). */
-.fb-sidebar .fb-logo__word i { color: #ffa733; }
+/* The logo (Figbloom CRM): its look is in globals.css (`.fb-logo`) so the sign-in side pages get it too. On the sidebar it is all white. */
 .fb-sidebar__logo { color: #fff; }
 .fb-sidebar[data-collapsed="true"] .fb-logo__word { display: none; }
 .fb-sidebar__toggle { margin-left: auto; color: color-mix(in srgb, var(--side-text) 70%, transparent); }

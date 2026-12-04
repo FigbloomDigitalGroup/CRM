@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BrandMark } from "./BrandMark";
+import { FigbloomLogo } from "./BrandLogo";
 
 /**
  * The shared frame for the sign-in side pages that are not the two-column sign-in and sign-up screens: forgot password, reset password,
@@ -29,10 +29,7 @@ export function AuthLayout({
     <div className="auth-shell">
       <main className={wide ? "auth-card auth-card--wide" : "auth-card"} data-screen-label={screenLabel} aria-labelledby="auth-title">
         <div className="auth-brand">
-          <BrandMark className="brand-mark" />
-          <div className="auth-brand-name">
-            Figbloom<span className="accent"> CRM</span>
-          </div>
+          <FigbloomLogo size={24} tone="light" />
         </div>
         {pill ? <span className="auth-pill">{pill}</span> : null}
         <h1 id="auth-title" className="auth-title">
