@@ -1781,12 +1781,6 @@ details.card ul {
   color: #fff;
 }
 
-/* White on blue: the leaf is white too, as in the Figbloom HR logo. */
-.lg-lock .fbm-leaf,
-.lg-bigmark .fbm-leaf {
-  fill: currentColor;
-}
-
 @keyframes lg-floaty {
   50% {
     transform: translate(-50%, -52%);

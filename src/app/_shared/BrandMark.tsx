@@ -3,8 +3,8 @@ import { LEAF_PATH, MARK_VIEWBOX, RING, SMILE_PATH } from "./brandGeometry";
 /**
  * The Figbloom CRM mark: the same icon as Figbloom HR (a leaf, a ring and one wide smile), traced from the HR logo so it is exactly the same shape.
  *
- * The ring and the smile follow `currentColor`, so the mark works on the dark sidebar (white) and on light surfaces. The leaf is the brand orange
- * unless `leaf` says otherwise (the all-white version passes `currentColor`). Purely presentational: no behaviour.
+ * The ring and the smile follow `currentColor`, so the mark works on the dark sidebar (white) and on light surfaces. The leaf is always the brand
+ * orange unless `leaf` says otherwise. Purely presentational: no behaviour.
  */
 export function MarkShapes({ ring = "currentColor", leaf = "var(--brand-orange)" }: { ring?: string; leaf?: string }) {
   return (

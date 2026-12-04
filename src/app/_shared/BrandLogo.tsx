@@ -17,13 +17,13 @@ export function FigbloomMark({ height = 32, ring = "#fff", leaf = LOGO_ORANGE, c
 
 /**
  * The full lockup. `size` is the wordmark's font size in px (as before): the mark and the gap scale with it.
- * `dark` is for dark surfaces (all white, "CRM" lighter); `light` is for light surfaces (Sky blue with the orange leaf).
+ * `dark` is for dark surfaces (white, "CRM" lighter); `light` is for light surfaces (Sky blue). The leaf is the brand orange on both.
  */
 export function FigbloomLogo({ size = 24, tone = "dark", className }: { size?: number; tone?: "dark" | "light"; className?: string }) {
   const height = Math.round(size * 1.38);
   return (
     <span className={["fb-logo", `fb-logo--${tone}`, className].filter(Boolean).join(" ")} style={{ fontSize: size }} role="img" aria-label="Figbloom CRM">
-      <FigbloomMark height={height} ring="currentColor" leaf={tone === "light" ? LOGO_ORANGE : "currentColor"} className="fb-logo__mark" />
+      <FigbloomMark height={height} ring="currentColor" leaf={LOGO_ORANGE} className="fb-logo__mark" />
       <svg className="fb-logo__word" width={(height * WORD_WIDTH) / MARK_HEIGHT} height={height} viewBox={WORD_VIEWBOX} aria-hidden="true" focusable="false">
         <path d={FIGBLOOM_PATH} fill="currentColor" />
         <path d={CRM_PATH} fill="currentColor" fillOpacity={CRM_OPACITY} />
