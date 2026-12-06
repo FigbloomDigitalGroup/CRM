@@ -1560,9 +1560,10 @@ model AuthRateLimitAttempt {
 /// schema-owner connection touches these three tables (the app role is revoked; RLS on with no policy).
 model PlatformSyncQueue {
   id            String   @id @default(uuid())
-  /// "organization" (its tenant goes with it), or "member" (one person in one organisation, platformMembersService.ts)
+  /// "organization" (its tenant goes with it), "member" (one person in one organisation, platformMembersService.ts) or
+  /// "added_email" (a "You've been added" email owed, platformEventsService.ts)
   entityKind    String   @map("entity_kind")
-  /// Organization.id; for "member", "<Organization.id>:<User.id>"
+  /// Organization.id; for "member" and "added_email", "<Organization.id>:<User.id>"
   localId       String   @map("local_id")
   /// For "member": the person's Figbloom sub when the change was queued (kept if their account goes meanwhile).
   payload       Json     @default("{}")

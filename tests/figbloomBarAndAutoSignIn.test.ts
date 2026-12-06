@@ -178,7 +178,12 @@ describe("sign-in without a click: when it starts", () => {
       expect(new URL(back, BASE).origin).toBe(BASE);
     }
     expect(returnPathFor(at(`/login?figbloom_company=${C}&next=${encodeURIComponent("/o/acme/deals")}`))).toBe("/o/acme/deals");
-    expect(returnPathFor(at(`/login?figbloom_company=${C}&next=${encodeURIComponent("//evil.test")}`))).toBe("/");
+    // /login without a page to hold (or a bad one): "/" with the company, so the right organisation opens (review 6)
+    expect(returnPathFor(at(`/login?figbloom_company=${C}&next=${encodeURIComponent("//evil.test")}`))).toBe(`/?figbloom_company=${C}`);
+    expect(returnPathFor(at(`/login?figbloom_company=${C}`))).toBe(`/?figbloom_company=${C}`);
+    expect(nextOf(target(`/login?figbloom_company=${C}`))).toBe(`/?figbloom_company=${C}`);
+    expect(returnPathFor(at("/login?figbloom=1"))).toBe("/");
+    expect(returnPathFor(at(`/login?figbloom_company=${"x".repeat(600)}`))).toBe("/");
     expect(returnPathFor(at(`/o/acme/leads?figbloom_company=${"x".repeat(600)}`))).toBe("/o/acme/leads");
   });
 });

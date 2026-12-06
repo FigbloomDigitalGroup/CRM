@@ -27,7 +27,10 @@ import { isCsrfProtectedRequest } from "../src/lib/csrf";
 import * as membershipService from "../src/services/membershipService";
 import { organizationSlugForFigbloomCompany } from "../src/services/figbloomCompanyService";
 import {
+  ADDED_EMAIL,
   adminsInOrder,
+  DEFAULTS_SEEDED_KEY,
+  ensureDefaultsSeeded,
   companyNameOf,
   EventRejectedError,
   freeSlug,
@@ -44,7 +47,9 @@ import {
   isLinkedToPlatform,
   organizationChanged,
   organizationForTenant,
+  planOrganizationBackfill,
   platformTenantIdOf,
+  queueOrganization,
   runPlatformSync,
   syncOrganization,
   TENANT,
@@ -279,6 +284,40 @@ describe("reporting members as they change", () => {
     await eventually(() => expect(platform.putMember).toHaveBeenCalledWith(org.id, { sub: newSub, status: "active", is_admin: false }));
   });
 
+  it("a change while the organisation is being linked waits for the link instead of being dropped (review 4)", async () => {
+    const org = await createTestOrganization("BeingLinked");
+    const { user } = await createTestMembership(org.id, "SALES");
+    const sub = await linkSub(user.id);
+    await queueOrganization(org.id); // its registration is on the way
+    await memberChanged(org.id, user.id, { wait: true });
+    expect(platform.putMember).not.toHaveBeenCalled();
+    const [row] = await memberRows(org.id);
+    expect(row).toMatchObject({ attempts: 0, lastError: "the organisation is being linked to the platform" });
+
+    // the link lands; the row is retried and sent
+    await adminDb.platformLink.create({ data: { entityKind: "organization", localId: org.id, platformId: randomUUID() } });
+    await adminDb.platformSyncQueue.deleteMany({ where: { entityKind: "organization", localId: org.id } });
+    await adminDb.platformSyncQueue.updateMany({ where: { id: row!.id }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+    expect((await runMemberSync(platform)).sent).toBeGreaterThanOrEqual(1);
+    expect(platform.putMember).toHaveBeenCalledWith(org.id, { sub, status: "active", is_admin: false });
+    expect(await memberRows(org.id)).toHaveLength(0);
+  });
+
+  it("claims with this process's clock: a row due later isn't taken, and two runs at once send a due row once (review 3)", async () => {
+    const { org } = await linkedOrganization();
+    const a = await createTestMembership(org.id, "SALES");
+    const b = await createTestMembership(org.id, "SALES");
+    await linkSub(a.user.id);
+    await linkSub(b.user.id);
+    await queueMember(org.id, a.user.id);
+    await queueMember(org.id, b.user.id);
+    await adminDb.platformSyncQueue.updateMany({ where: { localId: memberKey(org.id, a.user.id) }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+    await adminDb.platformSyncQueue.updateMany({ where: { localId: memberKey(org.id, b.user.id) }, data: { nextAttemptAt: new Date(Date.now() + 10 * 60_000) } });
+    await Promise.all([runMemberSync(platform), runMemberSync(platform), runMemberSync(platform)]);
+    expect(platform.putMember.mock.calls.filter(([id]) => id === org.id)).toHaveLength(1);
+    expect((await memberRows(org.id)).map((r) => r.localId)).toEqual([memberKey(org.id, b.user.id)]);
+  });
+
   it("runMemberSync does nothing while member reports are off", async () => {
     vi.stubEnv("PLATFORM_MEMBERS", "off");
     expect(await runMemberSync(platform)).toEqual({ sent: 0, failed: 0 });
@@ -315,8 +354,19 @@ describe("the platform's company id", () => {
     const org = await createTestOrganization("Made");
     const tenantId = randomUUID();
     await adminDb.platformLink.create({ data: { entityKind: TENANT, localId: org.id, platformId: tenantId } });
-    expect(await syncOrganization(org.id, platform, async () => undefined)).toBe(tenantId);
+    // nothing sent: null, not an id (review 7)
+    expect(await syncOrganization(org.id, platform, async () => undefined)).toBeNull();
     expect(platform.putOrganization).not.toHaveBeenCalled();
+  });
+
+  it("the organisation backfill counts organisations the platform made as linked, never to register again (review 8)", async () => {
+    const made = await createTestOrganization("MadeByPlatform");
+    await adminDb.platformLink.create({ data: { entityKind: TENANT, localId: made.id, platformId: randomUUID() } });
+    const { org: registered } = await linkedOrganization("Registered");
+    const fresh = await createTestOrganization("Fresh");
+    const plan = await planOrganizationBackfill();
+    const state = (id: string) => plan.find((o) => o.id === id)?.state;
+    expect([state(made.id), state(registered.id), state(fresh.id)]).toEqual(["platform", "linked", "new"]);
   });
 
   it("a decision that links an organisation for the first time queues its people", async () => {
@@ -522,6 +572,71 @@ describe("platform.module.enabled: setting the organisation up", () => {
 
     const { org } = await linkedOrganization("Mine");
     await expect(setUpFromPlatform(randomUUID(), parsed({ localId: org.id }), deps())).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("a seed that stopped part-way is completed by the next delivery, keeping what the organisation already has (review 1)", async () => {
+    // as if an earlier delivery made the organisation and its link, seeded the lead sources, then failed
+    const org = await adminDb.organization.create({ data: { name: "Half seeded", slug: `half-${randomUUID().slice(0, 8)}` } });
+    const tenantId = randomUUID();
+    await adminDb.platformLink.create({ data: { entityKind: TENANT, localId: org.id, platformId: tenantId } });
+    await adminDb.leadSource.create({ data: { organizationId: org.id, key: "WEBSITE", name: "Our website", sequence: 1 } });
+    expect(await adminDb.pipelineStage.count({ where: { organizationId: org.id } })).toBe(0);
+
+    await setUpFromPlatform(randomUUID(), parsed({ tenantId }), deps());
+    for (const table of [adminDb.pipelineStage, adminDb.lostReason, adminDb.service, adminDb.leadStatus] as unknown as { count: (q: unknown) => Promise<number> }[]) {
+      expect(await table.count({ where: { organizationId: org.id } })).toBeGreaterThan(0);
+    }
+    expect((await adminDb.leadSource.findFirstOrThrow({ where: { organizationId: org.id, key: "WEBSITE" } })).name).toBe("Our website");
+    expect(await adminDb.organizationSetting.count({ where: { organizationId: org.id, key: DEFAULTS_SEEDED_KEY } })).toBe(1);
+
+    // complete now: a later delivery seeds nothing again, even after an edit
+    const stage = await adminDb.pipelineStage.findFirstOrThrow({ where: { organizationId: org.id } });
+    await adminDb.pipelineStage.delete({ where: { id: stage.id } });
+    expect(await ensureDefaultsSeeded(org.id, false)).toBe(false);
+    expect(await adminDb.pipelineStage.count({ where: { id: stage.id } })).toBe(0);
+  });
+
+  it("an organisation CRM registered itself is never re-seeded by a delivery", async () => {
+    const { org } = await linkedOrganization("Registered");
+    expect(await ensureDefaultsSeeded(org.id, false)).toBe(false);
+  });
+
+  it("the 'You've been added' email is owed from the moment someone is added: a failed send is sent later (review 2)", async () => {
+    const tenantId = randomUUID();
+    const failing = vi.fn(async () => {
+      throw new Error("SMTP down");
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const e = parsed({ tenantId });
+    const first = await setUpFromPlatform(randomUUID(), e, { client: platform, notify: failing });
+    error.mockRestore();
+    const orgId = first.organizationId!;
+    const owed = await adminDb.platformSyncQueue.findMany({ where: { entityKind: ADDED_EMAIL, localId: { startsWith: `${orgId}:` } } });
+    expect(owed).toHaveLength(1);
+    expect(owed[0]!.attempts).toBe(1);
+
+    // the retry of the delivery sends what is owed once it is due
+    await adminDb.platformSyncQueue.updateMany({ where: { id: owed[0]!.id }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+    notify.mockClear();
+    await setUpFromPlatform(randomUUID(), e, deps());
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect((notify.mock.calls[0] as unknown[])[1]).toMatchObject({ slug: expect.any(String) });
+    expect(await adminDb.platformSyncQueue.count({ where: { entityKind: ADDED_EMAIL, localId: { startsWith: `${orgId}:` } } })).toBe(0);
+  });
+
+  it("platform:sync sends an owed email, and someone linked just now is reported in their other organisations", async () => {
+    const { org: other } = await linkedOrganization("TheirOther");
+    const { user } = await createTestMembership(other.id, "SALES");
+    const org = await createTestOrganization("Owes");
+    const sub = await linkSub(user.id);
+    await adminDb.platformSyncQueue.create({
+      data: { entityKind: ADDED_EMAIL, localId: `${org.id}:${user.id}`, payload: { email: user.email, name: user.name, newUser: false, linkedNow: true } },
+    });
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined); // the email, logged without SMTP
+    await runPlatformSync(platform);
+    log.mockRestore();
+    expect(await adminDb.platformSyncQueue.count({ where: { entityKind: ADDED_EMAIL, localId: `${org.id}:${user.id}` } })).toBe(0);
+    await eventually(() => expect(platform.putMember).toHaveBeenCalledWith(other.id, { sub, status: "active", is_admin: false }));
   });
 
   it("the platform being away fails the delivery so it is retried; nothing is made", async () => {

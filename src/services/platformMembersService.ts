@@ -171,20 +171,26 @@ interface Claimed {
   payload: Prisma.JsonValue;
 }
 
-/** Due member rows for this run (all, or one), leased so that overlapping runs never send the same row twice. */
+/**
+ * Due member rows for this run (all, or one), leased so that overlapping runs never send the same row twice. Plain
+ * Prisma queries with times from this process (as the organisation queue), never the database's clock: a row is
+ * taken only if its next attempt is still the one read, so of two runs reading it at once only one wins.
+ */
 async function claim(filter: { localId?: string; limit?: number }): Promise<Claimed[]> {
-  const lease = new Date(Date.now() + LEASE_MS);
-  return adminDb.$queryRaw<Claimed[]>`
-    UPDATE "platform_sync_queue" q SET "next_attempt_at" = ${lease}, "updated_at" = now()
-    WHERE q."id" IN (
-      SELECT "id" FROM "platform_sync_queue"
-      WHERE "entity_kind" = ${MEMBER} AND "next_attempt_at" <= now()
-        ${filter.localId ? Prisma.sql`AND "local_id" = ${filter.localId}` : Prisma.empty}
-      ORDER BY "next_attempt_at" ASC
-      LIMIT ${filter.limit ?? 1}
-      FOR UPDATE SKIP LOCKED
-    )
-    RETURNING q."id", q."local_id" AS "localId", q."version", q."attempts", q."payload"`;
+  const now = new Date();
+  const due = await adminDb.platformSyncQueue.findMany({
+    where: { entityKind: MEMBER, nextAttemptAt: { lte: now }, ...(filter.localId ? { localId: filter.localId } : {}) },
+    orderBy: { nextAttemptAt: "asc" },
+    take: filter.limit ?? 1,
+    select: { id: true, localId: true, version: true, attempts: true, payload: true, nextAttemptAt: true },
+  });
+  const lease = new Date(now.getTime() + LEASE_MS);
+  const claimed: Claimed[] = [];
+  for (const row of due) {
+    const won = await adminDb.platformSyncQueue.updateMany({ where: { id: row.id, nextAttemptAt: row.nextAttemptAt }, data: { nextAttemptAt: lease } });
+    if (won.count) claimed.push(row);
+  }
+  return claimed;
 }
 
 /** At most this many sends in a row for one person, when changes keep coming while each is on its way. */
@@ -200,7 +206,7 @@ async function sendNow(localId: string, client?: Client): Promise<SendOutcome | 
     const [row] = await claim({ localId });
     if (!row) break;
     outcome = await send(row, client);
-    if (outcome === "failed") break;
+    if (outcome === "failed" || outcome === "waiting") break;
   }
   return outcome;
 }
@@ -214,7 +220,8 @@ async function done(row: Claimed): Promise<void> {
   if (!cleared.count) await adminDb.platformSyncQueue.updateMany({ where: { id: row.id }, data: { nextAttemptAt: new Date() } });
 }
 
-export type SendOutcome = "sent" | "skipped" | "failed";
+/** waiting: the organisation is being linked right now; the report is sent once it is (not a failure). */
+export type SendOutcome = "sent" | "skipped" | "failed" | "waiting";
 
 /**
  * Sends one claimed row. Nothing to send (organisation not linked, person not on Figbloom yet): the row goes, as the
@@ -229,6 +236,13 @@ async function send(row: Claimed, client?: Client): Promise<SendOutcome> {
   }
   try {
     if (!(await isLinkedToPlatform(key.organizationId))) {
+      // Being linked right now (its registration is queued: syncOrganization queues the people before it writes the
+      // link, so a failure part-way is redone): wait for the link rather than drop a change made in that window.
+      // Not being linked at all: drop it; linking later queues everyone again.
+      if (await organizationBeingLinked(key.organizationId)) {
+        await later(row, "the organisation is being linked to the platform", false);
+        return "waiting";
+      }
       await done(row);
       return "skipped";
     }
@@ -247,17 +261,26 @@ async function send(row: Claimed, client?: Client): Promise<SendOutcome> {
       await done(row);
       return "skipped";
     }
-    const attempts = row.attempts + 1;
-    await adminDb.platformSyncQueue.updateMany({
-      where: { id: row.id },
-      data: {
-        attempts,
-        nextAttemptAt: new Date(Date.now() + backoffMs(attempts)),
-        lastError: (err instanceof Error ? err.message : String(err)).slice(0, 500),
-      },
-    });
+    await later(row, err instanceof Error ? err.message : String(err), true);
     return "failed";
   }
+}
+
+/** The organisation's registration with the platform is queued (organisation queue row), so its link is on the way. */
+async function organizationBeingLinked(organizationId: string): Promise<boolean> {
+  return (await adminDb.platformSyncQueue.count({ where: { entityKind: ORGANIZATION, localId: organizationId } })) > 0;
+}
+
+/**
+ * Leaves a row for a later run. A failure counts an attempt and backs off (1, 2, 4 ... minutes); waiting for the link
+ * is tried again in a minute, without counting.
+ */
+async function later(row: Claimed, reason: string, failed: boolean): Promise<void> {
+  const attempts = failed ? row.attempts + 1 : row.attempts;
+  await adminDb.platformSyncQueue.updateMany({
+    where: { id: row.id },
+    data: { attempts, nextAttemptAt: new Date(Date.now() + (failed ? backoffMs(attempts) : 60_000)), lastError: reason.slice(0, 500) },
+  });
 }
 
 /** The retry run, part of `npm run platform:sync`: every due member row, at most BATCH. */

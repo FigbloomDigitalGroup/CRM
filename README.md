@@ -607,7 +607,9 @@ CRM's organisations from the Figbloom console:
 
 ### The ERP portal, stage 1 (erp.figbloom.org)
 
-`ERP/PORTAL_CONTRACT.md` 4.2, 5 and 11.3. Every part is off by default and needs `PLATFORM_LINK_ENABLED=true`:
+`ERP/PORTAL_CONTRACT.md` 4.2, 5 and 11.3. Members, set-up from the platform and the bar are off by default and need
+`PLATFORM_LINK_ENABLED=true`. **Sign-in without a click is the exception: it is on by default whenever
+`COGNITO_SIGN_IN=on`** (as in Figbloom Accounting); `FIGBLOOM_AUTO_SIGN_IN=off` stops it.
 
 - **Members** (`PLATFORM_MEMBERS=on`, `src/services/platformMembersService.ts`). When someone is invited, joins,
   changes role, is deactivated, reactivated or removed, or links their Figbloom account, CRM reports them with
@@ -627,7 +629,7 @@ CRM's organisations from the Figbloom console:
   `https://erp.figbloom.org/bar/v1/bar.js` above CRM's own sidebar, send `Supports-Loading-Mode:
   credentialed-prerender`, and every sign-out (Figbloom or password) ends with the portal's sign-out. CRM sends no
   Content Security Policy; `barCspSources()` lists what one must allow.
-- **Sign-in without a click** (`src/auth/figbloom/autoSignIn.ts`; on with `COGNITO_SIGN_IN=on` unless
+- **Sign-in without a click** (`src/auth/figbloom/autoSignIn.ts`; **on by default with `COGNITO_SIGN_IN=on`**, unless
   `FIGBLOOM_AUTO_SIGN_IN=off`). A link with `?figbloom_company=` (or `?figbloom=1`) and no CRM session starts Figbloom
   sign-in with `prompt=none` and comes back to the page. A 5-minute cookie stops loops; `login_required`,
   `interaction_required` and `consent_required` go quietly to `/login`. Look-ahead requests (`Sec-Purpose` prefetch or

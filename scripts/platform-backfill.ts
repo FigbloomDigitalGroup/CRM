@@ -8,21 +8,22 @@
  */
 import "dotenv/config";
 import { adminDb } from "../src/db/adminClient";
-import { ORGANIZATION, platformLinkEnabled, queueOrganization, runPlatformSync } from "../src/services/platformLinkService";
+import { planOrganizationBackfill, platformLinkEnabled, queueOrganization, runPlatformSync } from "../src/services/platformLinkService";
 
 async function main() {
   const apply = process.argv.includes("--apply");
   if (!platformLinkEnabled()) throw new Error("PLATFORM_LINK_ENABLED is not true: nothing to do.");
-  const orgs = await adminDb.organization.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, slug: true, status: true } });
-  const links = new Set(
-    (await adminDb.platformLink.findMany({ where: { entityKind: ORGANIZATION }, select: { localId: true } })).map((l) => l.localId),
-  );
-  for (const o of orgs) console.log(`${links.has(o.id) ? "linked " : "new    "} ${o.slug} (${o.status}) ${o.name}`);
+  const plan = await planOrganizationBackfill();
+  const label = { linked: "linked                 ", platform: "set up by the platform ", new: "new                    " } as const;
+  for (const o of plan) console.log(`${label[o.state]} ${o.slug} (${o.status}) ${o.name}`);
+  const already = plan.filter((o) => o.state !== "new").length;
   if (!apply) {
-    console.log(`\n${orgs.length} organisation(s). Dry run: nothing sent. Run again with --apply.`);
+    console.log(`
+${plan.length} organisation(s), ${already} already linked. Dry run: nothing sent. Run again with --apply.`);
     return;
   }
-  for (const o of orgs) await queueOrganization(o.id);
+  // organisations the platform made are its own companies already: never registered again (syncOrganization skips them)
+  for (const o of plan) if (o.state !== "platform") await queueOrganization(o.id);
   const r = await runPlatformSync();
   console.log(`\nSent ${r.sent}; ${r.failed} still waiting (retried by npm run platform:sync).`);
   if (r.failed) process.exitCode = 1;

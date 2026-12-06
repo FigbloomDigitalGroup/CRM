@@ -56,10 +56,15 @@ const ownRoute = (path: string) => path.startsWith("/auth/") || path.startsWith(
 /**
  * Where to go back after the sign-in: the page asked for, query included (figbloom_company stays, so "/" can open the
  * right organisation), as a same-origin path that safeNext accepts. /login keeps the page it was already holding (its
- * own ?next=), else "/".
+ * own ?next=), else "/" with the company it was given (`/?figbloom_company=<id>`), else "/".
  */
 export function returnPathFor(url: URL): string {
-  if (url.pathname === "/login") return safeNext(url.searchParams.get("next")) ?? "/";
+  if (url.pathname === "/login") {
+    const held = safeNext(url.searchParams.get("next"));
+    if (held) return held;
+    const company = url.searchParams.get("figbloom_company")?.trim();
+    return (company && safeNext(`/?${new URLSearchParams({ figbloom_company: company })}`)) || "/";
+  }
   if (ownRoute(url.pathname)) return "/";
   return safeNext(`${url.pathname}${url.search}`) ?? safeNext(url.pathname) ?? "/";
 }

@@ -120,15 +120,23 @@ function toTitle(key: string): string {
  * Idempotent: safe to call repeatedly (every deploy, or whenever a new
  * organization is provisioned) -- every row is an upsert keyed on
  * (organizationId, key).
+ *
+ * `onlyMissing`: add the rows that aren't there and leave every existing row
+ * exactly as it is (a set-up from the Figbloom platform finishing a seed that
+ * failed part-way, platformEventsService.ts), so an organisation's own edits
+ * are never reset.
  */
 export async function seedOrganizationDefaults(
   organizationId: string,
+  options: { onlyMissing?: boolean } = {},
 ): Promise<void> {
+  const keep = <T extends object>(update: T): T | Record<string, never> => (options.onlyMissing ? {} : update);
+
   await Promise.all(
     LEAD_SOURCES.map((s) =>
       adminDb.leadSource.upsert({
         where: { organizationId_key: { organizationId, key: s.key } },
-        update: { name: s.name, sequence: s.sequence },
+        update: keep({ name: s.name, sequence: s.sequence }),
         create: { organizationId, ...s },
       }),
     ),
@@ -138,7 +146,7 @@ export async function seedOrganizationDefaults(
     LEAD_STATUSES.map((s) =>
       adminDb.leadStatus.upsert({
         where: { organizationId_key: { organizationId, key: s.key } },
-        update: { name: s.name, sequence: s.sequence },
+        update: keep({ name: s.name, sequence: s.sequence }),
         create: { organizationId, ...s },
       }),
     ),
@@ -148,12 +156,12 @@ export async function seedOrganizationDefaults(
     PIPELINE_STAGES.map((s) =>
       adminDb.pipelineStage.upsert({
         where: { organizationId_key: { organizationId, key: s.key } },
-        update: {
+        update: keep({
           name: s.name,
           sequence: s.sequence,
           isWon: s.isWon ?? false,
           isLost: s.isLost ?? false,
-        },
+        }),
         create: {
           organizationId,
           key: s.key,
@@ -170,7 +178,7 @@ export async function seedOrganizationDefaults(
     CUSTOMER_LIFECYCLE_STATES.map((s) =>
       adminDb.customerLifecycleState.upsert({
         where: { organizationId_key: { organizationId, key: s.key } },
-        update: { name: s.name, sequence: s.sequence },
+        update: keep({ name: s.name, sequence: s.sequence }),
         create: { organizationId, ...s },
       }),
     ),
@@ -180,7 +188,7 @@ export async function seedOrganizationDefaults(
     LOST_REASONS.map((s) =>
       adminDb.lostReason.upsert({
         where: { organizationId_key: { organizationId, key: s.key } },
-        update: { name: s.name, sequence: s.sequence },
+        update: keep({ name: s.name, sequence: s.sequence }),
         create: { organizationId, ...s },
       }),
     ),
@@ -190,7 +198,7 @@ export async function seedOrganizationDefaults(
     SERVICES.map((s) =>
       adminDb.service.upsert({
         where: { organizationId_key: { organizationId, key: s.key } },
-        update: { name: s.name, category: s.category, sequence: s.sequence },
+        update: keep({ name: s.name, category: s.category, sequence: s.sequence }),
         create: { organizationId, ...s },
       }),
     ),

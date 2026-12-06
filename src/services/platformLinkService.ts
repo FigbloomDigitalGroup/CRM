@@ -53,25 +53,23 @@ type SyncClient = Pick<PlatformClient, "putOrganization" | "putTenant">;
 
 /**
  * Sends one organisation (and its tenant) to the platform and keeps the platform's IDs (the organisation's, and the
- * company's for the Figbloom bar). Throws when it fails.
+ * company's for the Figbloom bar). Returns the platform organisation's ID, or null when nothing was sent because the
+ * platform made this organisation (see below). Throws when it fails.
  */
 export async function syncOrganization(
   organizationId: string,
   client: SyncClient = platformClient(),
   /** Queues the organisation's people when it is linked the first time (platformMembersService.ts; tests replace it). */
   queueMembers?: (organizationId: string) => Promise<unknown>,
-): Promise<string> {
+): Promise<string | null> {
   const org = await adminDb.organization.findUniqueOrThrow({ where: { id: organizationId } });
   const link = await adminDb.platformLink.findUnique({
     where: { entityKind_localId: { entityKind: ORGANIZATION, localId: org.id } },
   });
   // An organisation the platform made (set up from platform.module.enabled, platformEventsService.ts) already is the
   // platform's company: it has a tenant link and no platform organisation of CRM's own. Registering it as a CRM
-  // organisation would make a second platform organisation and move the company under it, so it is left alone.
-  if (!link) {
-    const tenant = await platformTenantIdOf(org.id);
-    if (tenant) return tenant;
-  }
+  // organisation would make a second platform organisation and move the company under it, so it is skipped (null).
+  if (!link && (await platformTenantIdOf(org.id))) return null;
   const registered = await client.putOrganization(org.id, {
     name: org.name,
     owner_email: await ownerEmailOf(org.id),
@@ -131,6 +129,20 @@ async function rememberTenantId(organizationId: string, tenantId: string): Promi
     }
     throw err;
   }
+}
+
+/**
+ * Every organisation for scripts/platform-backfill.ts, with where it stands: "linked" (CRM registered it), "platform"
+ * (set up by the platform from platform.module.enabled: already linked, never registered again) or "new". Reads only.
+ */
+export async function planOrganizationBackfill(): Promise<
+  { id: string; name: string; slug: string; status: OrganizationStatus; state: "linked" | "platform" | "new" }[]
+> {
+  const orgs = await adminDb.organization.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, slug: true, status: true } });
+  const links = await adminDb.platformLink.findMany({ where: { entityKind: { in: [ORGANIZATION, TENANT] } }, select: { localId: true, entityKind: true } });
+  const registered = new Set(links.filter((l) => l.entityKind === ORGANIZATION).map((l) => l.localId));
+  const tenants = new Set(links.filter((l) => l.entityKind === TENANT).map((l) => l.localId));
+  return orgs.map((o) => ({ ...o, state: registered.has(o.id) ? "linked" : tenants.has(o.id) ? "platform" : "new" }));
 }
 
 /** Whether the organisation is linked to a platform company (registered by CRM, or set up by the platform). */
@@ -206,6 +218,11 @@ export async function runPlatformSync(
     const members = await runMemberSync(client?.putMember ? (client as Pick<PlatformClient, "putMember">) : undefined);
     sent += members.sent;
     failed += members.failed;
+    // "You've been added" emails a platform set-up couldn't finish (platformEventsService.ts)
+    const { sendAddedEmails } = await import("./platformEventsService");
+    const emails = await sendAddedEmails();
+    sent += emails.sent;
+    failed += emails.failed;
   } finally {
     await releaseJobLock(SYNC_JOB, failed ? { success: false, error: `${failed} not sent; retried later` } : { success: true });
   }

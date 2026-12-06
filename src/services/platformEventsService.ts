@@ -5,7 +5,7 @@ import { adminDb } from "../db/adminClient";
 import { recordAuditEvent } from "../repositories/auditEvents";
 import { seedOrganizationDefaults } from "./organizationDefaults";
 import { slugFor } from "./platformConsoleService";
-import { organizationForTenant, platformLinkEnabled, platformTenantIdOf, TENANT } from "./platformLinkService";
+import { backoffMs, ORGANIZATION, organizationForTenant, platformLinkEnabled, platformTenantIdOf, TENANT } from "./platformLinkService";
 import { ADMIN_ROLE_KEY, reportOrganizationMembers, userMembershipsChanged } from "./platformMembersService";
 
 /**
@@ -17,10 +17,13 @@ import { ADMIN_ROLE_KEY, reportOrganizationMembers, userMembershipsChanged } fro
  * 1. The delivery is checked (signature, timestamp, delivery id); a delivery already applied is answered 200 again.
  * 2. Find or create: the CRM organisation set up for this platform company (platform_links, kind "tenant"), or the one
  *    the event names as CRM's own (tenant_local_id); else a new one, named from the company profile, with CRM's
- *    default catalogues (seedOrganizationDefaults, as provisioning does).
+ *    default catalogues (seedOrganizationDefaults, as provisioning does). The seed counts as done only once a marker
+ *    written after it is there, so a retry completes a seed that failed part-way (ensureDefaultsSeeded).
  * 3. Admins: everyone in the event's `admins` joins as Management, CRM's organisation admin (the contract: "the owner as
  *    Management"; CRM allows several). They already have Figbloom accounts: each is found by email (POST /users never
  *    changes an existing one) and linked by its sub, and gets a "You've been added" email, never a password to choose.
+ *    The email is queued in the same transaction as the membership (platform_sync_queue, kind "added_email"), so a
+ *    failure before it goes is made up by the retry or `npm run platform:sync` (sendAddedEmails).
  *    Someone who already has a membership in the organisation (any status) keeps it as it is.
  * 4. Organisation details from the profile fill only what is empty (display name, phone, address); nothing an
  *    organisation already set is overwritten, and its name and address (slug) in CRM are never changed here. A new
@@ -184,6 +187,105 @@ export interface SetUpResult {
   filled?: string[];
   /** The admins added this time (their emails). */
   added?: string[];
+}
+
+/** Written once CRM's default catalogues are complete for an organisation the platform made (organization_settings). */
+export const DEFAULTS_SEEDED_KEY = "platform.defaults_seeded";
+
+/**
+ * Seeds CRM's defaults for an organisation set up from the platform, unless the marker says they are complete. The
+ * seed adds only what is missing (seedOrganizationDefaults onlyMissing) and the marker is written after it finishes,
+ * so a seed that failed part-way is completed by the next delivery. An organisation CRM registered itself (it has a
+ * platform organisation link) was seeded when it was provisioned and is not touched.
+ */
+export async function ensureDefaultsSeeded(organizationId: string, createdNow: boolean): Promise<boolean> {
+  const seeded = () =>
+    adminDb.organizationSetting.findUnique({ where: { organizationId_key: { organizationId, key: DEFAULTS_SEEDED_KEY } }, select: { id: true } });
+  if (await seeded()) return false;
+  if (!createdNow) {
+    const registeredByCrm = await adminDb.platformLink.count({ where: { entityKind: ORGANIZATION, localId: organizationId } });
+    if (registeredByCrm) return false;
+  }
+  // one seed at a time per organisation (two deliveries at once would race on the same rows): a transaction holds an
+  // advisory lock for it, and the marker is checked again once the lock is ours
+  return adminDb.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`crm-defaults:${organizationId}`}))`;
+      if (await tx.organizationSetting.findUnique({ where: { organizationId_key: { organizationId, key: DEFAULTS_SEEDED_KEY } }, select: { id: true } })) {
+        return false;
+      }
+      await seedOrganizationDefaults(organizationId, { onlyMissing: true });
+      await tx.organizationSetting.create({ data: { organizationId, key: DEFAULTS_SEEDED_KEY, value: { at: new Date().toISOString() } } });
+      return true;
+    },
+    { timeout: 60_000, maxWait: 60_000 },
+  );
+}
+
+/** Queue rows for a "You've been added" email owed to an admin (local_id "<organisationId>:<userId>"). */
+export const ADDED_EMAIL = "added_email";
+const ADDED_EMAIL_LEASE_MS = 5 * 60_000;
+
+interface AddedEmailPayload {
+  email?: unknown;
+  name?: unknown;
+  newUser?: unknown;
+  linkedNow?: unknown;
+}
+
+/**
+ * Sends the "You've been added" emails still owed (one organisation's, or every due one for `npm run platform:sync`).
+ * Each row is leased before it is sent, so two runs never send the same one; it goes once sent. A failed email waits
+ * with backoff and is tried again. Someone linked to Figbloom just now is reported in their other organisations too.
+ * Never throws for one email.
+ */
+export async function sendAddedEmails(
+  options: { organizationId?: string; notify?: SetUpDeps["notify"] } = {},
+): Promise<{ sent: number; failed: number }> {
+  const notify = options.notify ?? sendAddedEmail;
+  const now = new Date();
+  const due = await adminDb.platformSyncQueue.findMany({
+    where: {
+      entityKind: ADDED_EMAIL,
+      nextAttemptAt: { lte: now },
+      ...(options.organizationId ? { localId: { startsWith: `${options.organizationId}:` } } : {}),
+    },
+    orderBy: { nextAttemptAt: "asc" },
+    take: 100,
+  });
+  let sent = 0;
+  let failed = 0;
+  for (const row of due) {
+    const leased = await adminDb.platformSyncQueue.updateMany({
+      where: { id: row.id, nextAttemptAt: row.nextAttemptAt },
+      data: { nextAttemptAt: new Date(Date.now() + ADDED_EMAIL_LEASE_MS) },
+    });
+    if (!leased.count) continue;
+    const [organizationId, userId] = row.localId.split(":");
+    const p = (row.payload ?? {}) as AddedEmailPayload;
+    const org = organizationId ? await adminDb.organization.findUnique({ where: { id: organizationId }, select: { name: true, slug: true } }) : null;
+    if (!org || typeof p.email !== "string") {
+      await adminDb.platformSyncQueue.deleteMany({ where: { id: row.id } });
+      continue;
+    }
+    try {
+      await notify({ email: p.email, name: typeof p.name === "string" ? p.name : p.email }, org);
+    } catch (err) {
+      failed += 1;
+      console.error("[platform events] an admin's email failed; it is tried again later:", err instanceof Error ? err.name : "unknown");
+      const attempts = row.attempts + 1;
+      await adminDb.platformSyncQueue.updateMany({
+        where: { id: row.id },
+        data: { attempts, nextAttemptAt: new Date(Date.now() + backoffMs(attempts)), lastError: err instanceof Error ? err.name : "unknown" },
+      });
+      continue;
+    }
+    await adminDb.platformSyncQueue.deleteMany({ where: { id: row.id } });
+    sent += 1;
+    // linked just now: the organisations they were already in can be reported too (never throws)
+    if (p.linkedNow === true && p.newUser !== true) await userMembershipsChanged(userId);
+  }
+  return { sent, failed };
 }
 
 /** Whether this delivery was applied before (platform_deliveries, shared with the decision webhook). */
@@ -354,9 +456,11 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
   }
   const orgId = organizationId;
 
-  // CRM's default catalogues (lead sources, stages ...), only when the organisation has none yet: a retry after a
-  // failure part-way finishes them, and an existing organisation's own edits are never reset
-  if ((await adminDb.leadSource.count({ where: { organizationId: orgId } })) === 0) await seedOrganizationDefaults(orgId);
+  // CRM's default catalogues (lead sources, stages, lost reasons, services ...) for an organisation the platform made:
+  // complete only once the marker written after the whole seed is there, so a retry after a failure part-way adds
+  // what is missing (and leaves every existing row as it is). An organisation CRM registered itself was seeded when it
+  // was provisioned and is left alone.
+  await ensureDefaultsSeeded(orgId, created);
 
   // the admins, as Management; someone already in the organisation keeps what they have
   const role = await adminDb.role.findUniqueOrThrow({ where: { key: ADMIN_ROLE_KEY }, select: { id: true } });
@@ -368,6 +472,15 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
       const member = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: user.id } }, select: { id: true } });
       if (member) return null;
       await tx.membership.create({ data: { organizationId: orgId, userId: user.id, roleId: role.id, status: "ACTIVE", joinedAt: new Date() } });
+      // the "You've been added" email, owed from the moment they are in (same transaction): sent below, and by a
+      // retry or `npm run platform:sync` if anything fails before it goes
+      await tx.platformSyncQueue.create({
+        data: {
+          entityKind: ADDED_EMAIL,
+          localId: `${orgId}:${user.id}`,
+          payload: { email: admin.email, name: user.name, newUser: user.newUser, linkedNow: user.linkedNow },
+        },
+      });
       return user;
     });
     // the same person added by another delivery at the same moment: once more, now finding what it made
@@ -395,16 +508,8 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
   }
 
   const org = await adminDb.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true, slug: true } });
-  // the email, once, as soon as they are in (a retry finds them there already and sends nothing)
-  for (const a of added) {
-    try {
-      await notify({ email: a.email, name: a.name }, org);
-    } catch (err) {
-      console.error("[platform events] an admin's email failed:", err instanceof Error ? err.name : "unknown");
-    }
-    // linked just now: the organisations they were already in can be reported too
-    if (a.linkedNow && !a.newUser) await userMembershipsChanged(a.userId);
-  }
+  // the emails owed in this organisation: this delivery's, and any an earlier delivery couldn't finish
+  await sendAddedEmails({ organizationId: orgId, notify });
 
   await recordAuditEvent({
     organizationId: orgId,
