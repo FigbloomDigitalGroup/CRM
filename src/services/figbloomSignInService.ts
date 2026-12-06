@@ -9,6 +9,7 @@ import { PlatformError, platformClient } from "../auth/figbloom/platformClient";
 import { CONFIRM_EMAIL_PATH, figbloomSettings } from "../auth/figbloom/settings";
 import { adminDb } from "../db/adminClient";
 import { getAccessState } from "./accessStateService";
+import { userMembershipsChanged } from "./platformMembersService";
 import { recordAuthAuditEvent } from "./authAudit";
 import { recordSignInEvent } from "./signInEventService";
 
@@ -37,7 +38,11 @@ async function userFor(identity: FigbloomIdentity) {
         "This email already has a CRM account. Open the link in your CRM invitation, or confirm your email first.",
       );
     }
-    return adminDb.user.update({ where: { id: sameEmail.id }, data: { identitySub: identity.sub } });
+    const linked = await adminDb.user.update({ where: { id: sameEmail.id }, data: { identitySub: identity.sub } });
+    // linked just now: the Figbloom platform can be told which organisations they are in (off unless
+    // PLATFORM_MEMBERS=on; never throws)
+    await userMembershipsChanged(linked.id);
+    return linked;
   }
   // a Figbloom account from another product: welcome, with no organisation yet ("awaiting access", as sign-up gives)
   try {

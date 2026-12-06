@@ -10,6 +10,9 @@ import { ThemeToggle } from "./_shared/ThemeToggle";
 import { NotificationBell } from "./_shared/NotificationBell";
 import { GlobalSearch } from "./_shared/GlobalSearch";
 import { IconChevronDown } from "./_shared/icons";
+import { FigbloomBar, type FigbloomBarProps } from "./_shared/FigbloomBar";
+import { barScriptUrl, figbloomBarEnabled, portalHomeUrl } from "@/auth/figbloom/bar";
+import { platformTenantIdOf } from "@/services/platformLinkService";
 
 export default async function OrgLayout({
   children,
@@ -75,8 +78,15 @@ export default async function OrgLayout({
   });
   const datetime = `${weekday}, ${dayMonth} · ${time}`;
 
-  return (
-    <div className="app-shell">
+  // the Figbloom bar (ERP PORTAL_CONTRACT.md 5), only while FIGBLOOM_BAR=on; with it off the page is exactly as before
+  let bar: FigbloomBarProps | null = null;
+  if (figbloomBarEnabled()) {
+    const company = await platformTenantIdOf(ctx.organizationId).catch(() => null);
+    bar = { scriptUrl: barScriptUrl(), homeUrl: portalHomeUrl(), userSub: user.identitySub, userEmail: user.email, company };
+  }
+
+  const shell = (
+    <div className={bar ? "app-shell below-figbloom-bar" : "app-shell"}>
       <Sidebar
         orgSlug={orgSlug}
         userName={user.name}
@@ -121,5 +131,13 @@ export default async function OrgLayout({
         <div className="page">{children}</div>
       </div>
     </div>
+  );
+  if (!bar) return shell;
+  // the bar on top (48 pixels kept for it from the first paint), CRM's own sidebar and pages under it
+  return (
+    <>
+      <FigbloomBar {...bar} />
+      {shell}
+    </>
   );
 }

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getClientInfo } from "@/app/api/_lib/clientRequest";
 import { setSessionCookie } from "@/app/api/_lib/sessionCookie";
 import { ATTEMPT_COOKIE, decodeAttempt } from "@/auth/figbloom/attemptCookie";
+import { AUTO_TRIED_COOKIE, clearAutoTriedCookie, isQuietError, loggableError, quietLoginPath } from "@/auth/figbloom/autoSignIn";
 import { exchangeCode, FigbloomSignInError, verifyIdToken } from "@/auth/figbloom/oidc";
 import { ERROR_PATH, figbloomSettings, figbloomSignInEnabled } from "@/auth/figbloom/settings";
 import { signInWithFigbloom } from "@/services/figbloomSignInService";
@@ -25,10 +26,22 @@ export async function GET(request: Request) {
     return response;
   };
 
-  // the person cancelled, or Cognito refused (e.g. an expired page): start again from the error page
-  if (url.searchParams.get("error")) return fail("sign_in_failed");
-
   const attempt = decodeAttempt((await cookies()).get(ATTEMPT_COOKIE)?.value);
+  const error = url.searchParams.get("error");
+  // an automatic attempt Figbloom couldn't answer without the person (login_required: no Figbloom session;
+  // interaction_required, consent_required): /login as usual, no error banner, the page kept; the pause cookie stops
+  // another automatic try. Any other error on it is a fault: logged (its code only) and the error page.
+  if (error && attempt?.auto) {
+    if (isQuietError(error)) {
+      const response = NextResponse.redirect(new URL(quietLoginPath(attempt.next), settings.appBaseUrl));
+      response.cookies.delete(ATTEMPT_COOKIE);
+      return response;
+    }
+    console.warn(`[figbloom-sign-in] an automatic sign-in came back with error=${loggableError(error)}`);
+  }
+  // the person cancelled, or Cognito refused (e.g. an expired page): start again from the error page
+  if (error) return fail("sign_in_failed");
+
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   // no attempt: a "Forgot password" finished on the sign-in page, or the cookie expired; just sign in again
@@ -43,6 +56,8 @@ export async function GET(request: Request) {
     const response = NextResponse.redirect(new URL(destination, settings.appBaseUrl));
     setSessionCookie(response, session.token, session.expiresAt);
     response.cookies.delete(ATTEMPT_COOKIE);
+    // signed in: automatic sign-in may start again next time (after a sign-out, say)
+    response.cookies.set(AUTO_TRIED_COOKIE, "", clearAutoTriedCookie);
     return response;
   } catch (err) {
     if (err instanceof FigbloomSignInError) return fail(err.code);

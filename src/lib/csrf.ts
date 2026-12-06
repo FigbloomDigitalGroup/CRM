@@ -20,10 +20,10 @@ const PROTECTED_PREFIXES = ["/api/orgs/", "/api/auth/", "/api/me/", "/api/sessio
 
 /**
  * Server-to-server endpoints under a protected prefix that carry no session cookie: Figbloom's console (shared
- * secret) and the platform's decision webhook (HMAC signature), ERP/CRM_PLATFORM_CONTRACT.md. A browser's cookie
+ * secret), and the platform's decision and event webhooks (HMAC signature), ERP/CRM_PLATFORM_CONTRACT.md and PORTAL_CONTRACT.md 11.3. A browser's cookie
  * gets nothing there, so there is nothing to forge.
  */
-const SERVER_TO_SERVER = ["/api/platform/organizations", "/api/platform/decisions"];
+const SERVER_TO_SERVER = ["/api/platform/organizations", "/api/platform/decisions", "/api/platform/events"];
 
 export function isCsrfProtectedRequest(method: string, pathname: string): boolean {
   if (SAFE_METHODS.has(method.toUpperCase())) return false;

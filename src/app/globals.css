@@ -4348,3 +4348,34 @@ a.task-link:hover {
     margin-bottom: 10px;
   }
 }
+
+/* ---------------------------------------------------------------------
+   The Figbloom bar (FIGBLOOM_BAR=on, ERP PORTAL_CONTRACT.md 5.4): 48 pixels
+   kept for it across the top from the first paint, staying in view while
+   the page scrolls (below CRM's own dialogs, above its content). CRM's
+   sidebar and anything sticky sit under it, so nothing is cut off. With
+   the bar off none of this applies.
+   ------------------------------------------------------------------- */
+
+.figbloom-bar {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 800;
+  height: var(--figbloom-bar-height, 48px);
+  flex-shrink: 0;
+  background: var(--bg-card);
+}
+
+.app-shell.below-figbloom-bar {
+  min-height: calc(100vh - var(--figbloom-bar-height, 48px));
+}
+
+.app-shell.below-figbloom-bar .sidebar {
+  top: var(--figbloom-bar-height, 48px);
+  height: calc(100vh - var(--figbloom-bar-height, 48px));
+}
+
+.app-shell.below-figbloom-bar .list-with-side-rail {
+  top: calc(var(--figbloom-bar-height, 48px) + 20px);
+}

@@ -32,6 +32,7 @@ import { recordAuthAuditEvent } from "./authAudit";
 import { recordSignInEvent } from "./signInEventService";
 import { figbloomSignInEnabled } from "../auth/figbloom/settings";
 import { ensureFigbloomAccount, sendFigbloomConfirmEmail } from "./figbloomSignInService";
+import { memberChanged, userMembershipsChanged } from "./platformMembersService";
 import {
   activateMembershipByInviteToken,
   inspectInviteToken,
@@ -515,6 +516,7 @@ export async function acceptMembershipInvite(
   // Figbloom sign-in: link (or create) the invitee's Figbloom account before spending the token, so a password the
   // pool refuses leaves the invite usable. The invite link reached this inbox, which proves the email.
   let usedExistingFigbloomAccount = false;
+  let linkedNow = false;
   if (figbloom && needsPassword) {
     const account = await ensureFigbloomAccount({
       email: preview.user.email,
@@ -524,6 +526,7 @@ export async function acceptMembershipInvite(
     });
     usedExistingFigbloomAccount = !account.created;
     await adminDb.user.update({ where: { id: preview.user.id }, data: { identitySub: account.sub } });
+    linkedNow = true;
   }
 
   const activated = await activateMembershipByInviteToken(tokenHash);
@@ -546,6 +549,10 @@ export async function acceptMembershipInvite(
     entityType: "Membership",
     entityId: membership.id,
   });
+  // the Figbloom platform (ERP PORTAL_CONTRACT.md 4.2; off unless PLATFORM_MEMBERS=on). Linked to their Figbloom
+  // account just now: every organisation they are in can be reported, this one included. Never throws.
+  if (linkedNow) await userMembershipsChanged(user.id);
+  else await memberChanged(membership.organizationId, user.id);
 
   const client = clientOf(userAgent, ipAddress, place);
   const {

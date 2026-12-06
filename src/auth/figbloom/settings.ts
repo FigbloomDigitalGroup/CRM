@@ -69,8 +69,12 @@ export function figbloomSettings(env: Env = process.env): FigbloomSettings {
 
 export const callbackUrl = (s: FigbloomSettings) => `${s.appBaseUrl}${CALLBACK_PATH}`;
 
-/** Where to send someone to sign in: the pool's authorize endpoint, code + PKCE (S256). */
-export function authorizeUrl(s: FigbloomSettings, state: string, codeChallenge: string): string {
+/**
+ * Where to send someone to sign in: the pool's authorize endpoint, code + PKCE (S256). `prompt: "none"` (an automatic
+ * attempt, autoSignIn.ts): Figbloom answers at once from its own session, or comes back with error=login_required
+ * instead of showing its sign-in form (managed login only, which the customers pool uses).
+ */
+export function authorizeUrl(s: FigbloomSettings, state: string, codeChallenge: string, options: { prompt?: "none" } = {}): string {
   const query = new URLSearchParams({
     response_type: "code",
     client_id: s.clientId,
@@ -80,6 +84,7 @@ export function authorizeUrl(s: FigbloomSettings, state: string, codeChallenge: 
     code_challenge: codeChallenge,
     code_challenge_method: "S256",
   });
+  if (options.prompt) query.set("prompt", options.prompt);
   return `${s.domain}/oauth2/authorize?${query}`;
 }
 
