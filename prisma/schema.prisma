@@ -1560,8 +1560,14 @@ model AuthRateLimitAttempt {
 /// schema-owner connection touches these three tables (the app role is revoked; RLS on with no policy).
 model PlatformSyncQueue {
   id            String   @id @default(uuid())
+  /// "organization" (its tenant goes with it), or "member" (one person in one organisation, platformMembersService.ts)
   entityKind    String   @map("entity_kind")
+  /// Organization.id; for "member", "<Organization.id>:<User.id>"
   localId       String   @map("local_id")
+  /// For "member": the person's Figbloom sub when the change was queued (kept if their account goes meanwhile).
+  payload       Json     @default("{}")
+  /// Goes up when a newer change arrives while a send is on its way: that send then sends again.
+  version       Int      @default(0)
   attempts      Int      @default(0)
   nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
   lastError     String?  @map("last_error")
@@ -1573,7 +1579,11 @@ model PlatformSyncQueue {
   @@map("platform_sync_queue")
 }
 
-/// The platform's ID for something CRM registered (kind "organization": the platform organisation).
+/// The platform's ID for something CRM registered. entity_kind "organization": the platform organisation; "tenant":
+/// the platform company (tenant) of a CRM organisation, unique per platform company (a partial unique index,
+/// migration 20261206100000_platform_portal_stage1).
+/// Prisma can't describe a partial index: platform_links_tenant_platform_id_key is kept by hand in that migration. A
+/// future `prisma migrate dev` may offer to drop it; keep it (tests/platformPortalStage1.test.ts fails if it is gone).
 model PlatformLink {
   entityKind String   @map("entity_kind")
   localId    String   @map("local_id")

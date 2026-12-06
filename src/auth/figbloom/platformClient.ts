@@ -23,6 +23,32 @@ export class PlatformError extends Error {
   }
 }
 
+/** The platform's answer to PUT /products/crm/tenants/{local_id}: its own id for the company, among others. */
+export interface RegisteredTenant {
+  tenant_id?: string;
+  organization_id?: string;
+  slug?: string;
+  local_slug?: string | null;
+  status?: string;
+  module_status?: string;
+}
+
+/** One person in one CRM organisation, for PUT /products/crm/tenants/{local_id}/members (PORTAL_CONTRACT 4.2). */
+export interface MemberBody {
+  sub: string;
+  status: "active" | "removed";
+  is_admin: boolean;
+}
+
+export interface MemberAnswer {
+  matched?: boolean;
+  tenant_id?: string;
+  status?: string;
+  is_admin?: boolean;
+  member_status?: string | null;
+  changed?: boolean;
+}
+
 export interface PlatformConfig {
   apiUrl: string;
   tokenUrl: string;
@@ -84,8 +110,30 @@ export class PlatformClient {
   }
 
   /** Registers the organisation's tenant (same local ID), under the organisation registered first. */
-  putTenant(localId: string, body: { name: string; slug: string; organization_local_id: string; created_at?: string }): Promise<unknown> {
+  putTenant(localId: string, body: { name: string; slug: string; organization_local_id: string; created_at?: string }): Promise<RegisteredTenant> {
     return this.call("PUT", `/products/crm/tenants/${encodeURIComponent(localId)}`, body);
+  }
+
+  /**
+   * Reports one person in one CRM organisation (ERP PORTAL_CONTRACT.md 4.2): still there (active, with is_admin), or
+   * gone (removed). An upsert on the platform: safe to send again. 404 tenant_not_found: the organisation isn't linked
+   * there; 404 user_not_found: no Figbloom account has this sub.
+   */
+  putMember(localId: string, body: MemberBody): Promise<MemberAnswer> {
+    return this.call("PUT", `/products/crm/tenants/${encodeURIComponent(localId)}/members`, body);
+  }
+
+  /**
+   * Links a CRM organisation to the platform company it was set up for (platform.module.enabled, PORTAL_CONTRACT 11.3
+   * step 4): PUT /tenants/{id}/links/crm. Safe to send again.
+   */
+  linkTenant(tenantId: string, body: { local_tenant_id: string; local_slug?: string | null }): Promise<unknown> {
+    return this.call("PUT", `/tenants/${encodeURIComponent(tenantId)}/links/crm`, body);
+  }
+
+  /** Where the platform sends CRM its events (platform.module.enabled); null stops them (they wait on the platform). */
+  putEventWebhook(url: string | null): Promise<unknown> {
+    return this.call("PUT", "/products/crm/event-webhook", { url });
   }
 
   /** Where the platform sends CRM the console's decisions (suspend, reactivate). */

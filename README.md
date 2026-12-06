@@ -605,6 +605,34 @@ CRM's organisations from the Figbloom console:
   organisation keeps everything, but its members get an explained "access is paused" and their sessions in it end;
   website leads and inbound email keep arriving.
 
+### The ERP portal, stage 1 (erp.figbloom.org)
+
+`ERP/PORTAL_CONTRACT.md` 4.2, 5 and 11.3. Every part is off by default and needs `PLATFORM_LINK_ENABLED=true`:
+
+- **Members** (`PLATFORM_MEMBERS=on`, `src/services/platformMembersService.ts`). When someone is invited, joins,
+  changes role, is deactivated, reactivated or removed, or links their Figbloom account, CRM reports them with
+  `PUT /products/crm/tenants/{orgId}/members { sub, status, is_admin }` (admin = Management). It goes through
+  `platform_sync_queue` (entity kind `member`) and `npm run platform:sync` retries it with backoff; a failure never
+  breaks the CRM action. Only linked organisations and people with a Figbloom account are reported. Existing people:
+  `npm run platform:members-backfill` (dry run), then `npm run platform:members-backfill -- --apply`.
+- **The platform's company id.** Registering an organisation now keeps the platform's company (tenant) id
+  (`platform_links`, kind `tenant`). For organisations registered before, run `npx tsx scripts/platform-backfill.ts
+  --apply` once (it only renames, and records the id).
+- **Set-up from the platform** (`PLATFORM_EVENTS=on`, `src/services/platformEventsService.ts`).
+  `platform.module.enabled` for `crm`, signed like the decisions, at `POST /api/platform/events`
+  (`npx tsx scripts/register-platform-webhook.ts --events` registers it). It finds or creates the organisation, adds
+  the event's admins as Management (linked by their Figbloom account, emailed "You've been added"), fills only empty
+  details (display name, phone, address), links back and reports the people. The slug `figbloom` is never given out.
+- **The Figbloom bar** (`FIGBLOOM_BAR=on`, `src/auth/figbloom/bar.ts`). Organisation pages load
+  `https://erp.figbloom.org/bar/v1/bar.js` above CRM's own sidebar, send `Supports-Loading-Mode:
+  credentialed-prerender`, and every sign-out (Figbloom or password) ends with the portal's sign-out. CRM sends no
+  Content Security Policy; `barCspSources()` lists what one must allow.
+- **Sign-in without a click** (`src/auth/figbloom/autoSignIn.ts`; on with `COGNITO_SIGN_IN=on` unless
+  `FIGBLOOM_AUTO_SIGN_IN=off`). A link with `?figbloom_company=` (or `?figbloom=1`) and no CRM session starts Figbloom
+  sign-in with `prompt=none` and comes back to the page. A 5-minute cookie stops loops; `login_required`,
+  `interaction_required` and `consent_required` go quietly to `/login`. Look-ahead requests (`Sec-Purpose` prefetch or
+  prerender) get `425`, never a 2xx. `/?figbloom_company=<id>` opens that organisation for its members.
+
 ## Member administration
 
 `/o/[orgSlug]/settings` (Members section, `membership.view`/`.manage` +

@@ -77,7 +77,7 @@ describe("CSRF middleware (FIG-802)", () => {
     }
   });
 
-  it("runs on the cookie-authenticated API prefixes, and on the three sign-in pages Figbloom sign-in redirects", () => {
+  it("runs on the cookie-authenticated API prefixes, the three sign-in pages Figbloom sign-in redirects, and the pages", () => {
     expect(config.matcher).toEqual([
       "/api/orgs/:path*",
       "/api/auth/:path*",
@@ -88,11 +88,14 @@ describe("CSRF middleware (FIG-802)", () => {
       "/login",
       "/forgot-password",
       "/reset-password",
+      // ERP PORTAL_CONTRACT.md 5: sign-in without a click and the bar's prerender header, both off by default
+      "/",
+      "/o/:path*",
     ]);
   });
 
-  it("leaves the sign-in pages alone while Figbloom sign-in is off (the default)", () => {
-    for (const path of ["/login", "/forgot-password", "/reset-password"]) {
+  it("leaves the sign-in pages and the app's pages alone while Figbloom sign-in and the bar are off (the default)", () => {
+    for (const path of ["/login", "/forgot-password", "/reset-password", "/", "/o/acme/deals?figbloom_company=x"]) {
       const res = middleware(req(path, { method: "GET" }));
       expect(res.headers.get("location")).toBeNull();
       expect(res.status).toBe(200);

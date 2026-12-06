@@ -29,6 +29,7 @@ import {
 } from "../repositories/memberships";
 import { clearLoginRateLimitForEmail } from "./authService";
 import { buildReassignmentChecklist } from "./reassignmentService";
+import { memberChanged } from "./platformMembersService";
 
 /**
  * Member/role administration (FIG-593). `membership.manage` covers adding,
@@ -143,6 +144,8 @@ export async function inviteMember(
     metadata: { email: user.email, roleKey: role.key },
   });
 
+  // the Figbloom platform (ERP PORTAL_CONTRACT.md 4.2; off unless PLATFORM_MEMBERS=on): a re-invite ends access
+  await memberChanged(ctx.organizationId, user.id);
   return { membershipId: membership.id };
 }
 
@@ -264,6 +267,7 @@ export async function changeMemberRole(
   });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return updated;
 }
 
@@ -330,6 +334,7 @@ export async function deactivateMember(ctx: AuthContext, membershipId: string) {
   });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return { ...updated, reassignment };
 }
 
@@ -380,6 +385,7 @@ export async function removeMember(ctx: AuthContext, membershipId: string) {
   });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return updated;
 }
 
@@ -442,5 +448,6 @@ export async function reactivateMember(ctx: AuthContext, membershipId: string) {
   });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return updated;
 }

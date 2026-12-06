@@ -13,6 +13,8 @@ export interface SignInAttempt {
   state: string;
   codeVerifier: string;
   next: string | null;
+  /** Started by itself for someone arriving from Figbloom (autoSignIn.ts): a quiet error goes to /login. */
+  auto?: boolean;
 }
 
 export function encodeAttempt(attempt: SignInAttempt): string {
@@ -24,7 +26,12 @@ export function decodeAttempt(value: string | undefined): SignInAttempt | null {
   try {
     const data = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Record<string, unknown>;
     if (typeof data.state !== "string" || typeof data.codeVerifier !== "string") return null;
-    return { state: data.state, codeVerifier: data.codeVerifier, next: safeNext(typeof data.next === "string" ? data.next : null) };
+    return {
+      state: data.state,
+      codeVerifier: data.codeVerifier,
+      next: safeNext(typeof data.next === "string" ? data.next : null),
+      ...(data.auto === true ? { auto: true } : {}),
+    };
   } catch {
     return null;
   }

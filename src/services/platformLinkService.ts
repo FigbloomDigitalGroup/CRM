@@ -19,6 +19,12 @@ import { releaseJobLock, tryAcquireJobLock } from "../repositories/scheduledJobR
 type Env = Record<string, string | undefined>;
 
 export const ORGANIZATION = "organization";
+/**
+ * The platform's company (tenant) id for a CRM organisation (ERP PORTAL_CONTRACT.md 5 and 11.3): kept from the answer
+ * to PUT /products/crm/tenants/{local_id}, or stored when the organisation was set up from platform.module.enabled.
+ * One platform company has at most one CRM organisation (a partial unique index on platform_id for this kind).
+ */
+export const TENANT = "tenant";
 const SYNC_JOB = "platform-sync";
 const BATCH = 50;
 // a run that hasn't finished in 10 minutes has died: another may take over
@@ -43,12 +49,29 @@ async function ownerEmailOf(organizationId: string): Promise<string | null> {
   return owner?.user.email ?? null;
 }
 
-/** Sends one organisation (and its tenant) to the platform and keeps the platform's ID. Throws when it fails. */
-export async function syncOrganization(organizationId: string, client: PlatformClient = platformClient()): Promise<string> {
+type SyncClient = Pick<PlatformClient, "putOrganization" | "putTenant">;
+
+/**
+ * Sends one organisation (and its tenant) to the platform and keeps the platform's IDs (the organisation's, and the
+ * company's for the Figbloom bar). Throws when it fails.
+ */
+export async function syncOrganization(
+  organizationId: string,
+  client: SyncClient = platformClient(),
+  /** Queues the organisation's people when it is linked the first time (platformMembersService.ts; tests replace it). */
+  queueMembers?: (organizationId: string) => Promise<unknown>,
+): Promise<string> {
   const org = await adminDb.organization.findUniqueOrThrow({ where: { id: organizationId } });
   const link = await adminDb.platformLink.findUnique({
     where: { entityKind_localId: { entityKind: ORGANIZATION, localId: org.id } },
   });
+  // An organisation the platform made (set up from platform.module.enabled, platformEventsService.ts) already is the
+  // platform's company: it has a tenant link and no platform organisation of CRM's own. Registering it as a CRM
+  // organisation would make a second platform organisation and move the company under it, so it is left alone.
+  if (!link) {
+    const tenant = await platformTenantIdOf(org.id);
+    if (tenant) return tenant;
+  }
   const registered = await client.putOrganization(org.id, {
     name: org.name,
     owner_email: await ownerEmailOf(org.id),
@@ -56,13 +79,64 @@ export async function syncOrganization(organizationId: string, client: PlatformC
     // only the first time: from then on the status is the platform's
     ...(link ? {} : { status: toPlatformStatus(org.status), backfill: true }),
   });
-  await client.putTenant(org.id, { name: org.name, slug: org.slug, organization_local_id: org.id, created_at: org.createdAt.toISOString() });
+  const tenant = await client.putTenant(org.id, { name: org.name, slug: org.slug, organization_local_id: org.id, created_at: org.createdAt.toISOString() });
+  // linked for the first time: queue everyone in it for the platform (nothing while member reports are off) BEFORE the
+  // link is written. If queueing fails part-way, no link is written and the retry queues them again; once the link
+  // exists nobody is queued from here again.
+  if (!link) {
+    const queue = queueMembers ?? (await import("./platformMembersService")).queueOrganizationMembers;
+    await queue(org.id);
+  }
   await adminDb.platformLink.upsert({
     where: { entityKind_localId: { entityKind: ORGANIZATION, localId: org.id } },
     create: { entityKind: ORGANIZATION, localId: org.id, platformId: registered.organization_id },
     update: { platformId: registered.organization_id },
   });
+  // the platform's company id, for the Figbloom bar and ?figbloom_company= links (after the organisation's link: a
+  // tenant link alone means "made by the platform", see above)
+  if (typeof tenant?.tenant_id === "string" && tenant.tenant_id) await rememberTenantId(org.id, tenant.tenant_id);
   return registered.organization_id;
+}
+
+/** The platform's company (tenant) id for a CRM organisation, or null when it has none yet. */
+export async function platformTenantIdOf(organizationId: string): Promise<string | null> {
+  const row = await adminDb.platformLink.findUnique({
+    where: { entityKind_localId: { entityKind: TENANT, localId: organizationId } },
+    select: { platformId: true },
+  });
+  return row?.platformId ?? null;
+}
+
+/** The CRM organisation of a platform company, or null. */
+export async function organizationForTenant(tenantId: string): Promise<string | null> {
+  const row = await adminDb.platformLink.findFirst({ where: { entityKind: TENANT, platformId: tenantId }, select: { localId: true } });
+  return row?.localId ?? null;
+}
+
+/**
+ * Keeps the platform's company id for an organisation. A different organisation already holding that id (the
+ * platform links one company to one CRM id, so it can't happen through it) is left as it is and logged.
+ */
+async function rememberTenantId(organizationId: string, tenantId: string): Promise<void> {
+  try {
+    await adminDb.platformLink.upsert({
+      where: { entityKind_localId: { entityKind: TENANT, localId: organizationId } },
+      create: { entityKind: TENANT, localId: organizationId, platformId: tenantId },
+      update: { platformId: tenantId },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      console.error("[platform] this platform company is already linked to another CRM organisation; not stored");
+      return;
+    }
+    throw err;
+  }
+}
+
+/** Whether the organisation is linked to a platform company (registered by CRM, or set up by the platform). */
+export async function isLinkedToPlatform(organizationId: string): Promise<boolean> {
+  const n = await adminDb.platformLink.count({ where: { localId: organizationId, entityKind: { in: [ORGANIZATION, TENANT] } } });
+  return n > 0;
 }
 
 /** Puts the organisation on the queue (or brings its row forward). */
@@ -78,14 +152,14 @@ export async function queueOrganization(organizationId: string): Promise<void> {
  * An organisation was created or renamed: tell the platform now, or leave it queued for the next sync. Never throws:
  * the change in CRM has already happened and must not fail because the platform is away.
  */
-export async function organizationChanged(organizationId: string, client?: PlatformClient): Promise<void> {
+export async function organizationChanged(organizationId: string, client?: SyncClient): Promise<void> {
   if (!platformLinkEnabled()) return;
   await queueOrganization(organizationId);
   await sendQueued(organizationId, client);
 }
 
 /** Sends one queued organisation: done -> the row goes; failed -> retried later with backoff. */
-async function sendQueued(organizationId: string, client?: PlatformClient): Promise<boolean> {
+async function sendQueued(organizationId: string, client?: SyncClient): Promise<boolean> {
   try {
     await syncOrganization(organizationId, client);
     await adminDb.platformSyncQueue.deleteMany({ where: { entityKind: ORGANIZATION, localId: organizationId } });
@@ -107,8 +181,13 @@ async function sendQueued(organizationId: string, client?: PlatformClient): Prom
   }
 }
 
-/** The retry run (`npm run platform:sync`): every due row, one run at a time across servers. */
-export async function runPlatformSync(client?: PlatformClient): Promise<{ sent: number; failed: number; skipped: boolean }> {
+/**
+ * The retry run (`npm run platform:sync`): every due organisation row, one run at a time across servers, then the
+ * member reports waiting (platformMembersService.ts; nothing while they are off).
+ */
+export async function runPlatformSync(
+  client?: SyncClient & Partial<Pick<PlatformClient, "putMember">>,
+): Promise<{ sent: number; failed: number; skipped: boolean }> {
   if (!platformLinkEnabled()) return { sent: 0, failed: 0, skipped: true };
   if (!(await tryAcquireJobLock(SYNC_JOB, LOCK_STALE_MS))) return { sent: 0, failed: 0, skipped: true };
   let sent = 0;
@@ -123,6 +202,10 @@ export async function runPlatformSync(client?: PlatformClient): Promise<{ sent: 
       if (await sendQueued(row.localId, client)) sent += 1;
       else failed += 1;
     }
+    const { runMemberSync } = await import("./platformMembersService");
+    const members = await runMemberSync(client?.putMember ? (client as Pick<PlatformClient, "putMember">) : undefined);
+    sent += members.sent;
+    failed += members.failed;
   } finally {
     await releaseJobLock(SYNC_JOB, failed ? { success: false, error: `${failed} not sent; retried later` } : { success: true });
   }
@@ -193,6 +276,11 @@ export async function applyPlatformDecision(deliveryId: string, decision: Platfo
   }
   if (!link) {
     await adminDb.platformLink.create({ data: { entityKind: ORGANIZATION, localId: org.id, platformId } });
+    // linked here for the first time: its people can be reported now (nothing while member reports are off)
+    const { queueOrganizationMembers } = await import("./platformMembersService");
+    await queueOrganizationMembers(org.id).catch((err) =>
+      console.error("[platform members] could not queue the organisation's people:", err instanceof Error ? err.message : err),
+    );
   }
   await recordAuditEvent({
     organizationId: org.id,

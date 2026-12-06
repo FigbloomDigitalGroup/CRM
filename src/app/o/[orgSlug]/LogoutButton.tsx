@@ -2,20 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { IconLogout } from "./_shared/icons";
+import { signOutOfCrm } from "./_shared/signOut";
 
 export function LogoutButton({ withLabel = false }: { withLabel?: boolean }) {
   const router = useRouter();
 
   async function handleLogout() {
-    const res = await fetch("/api/auth/logout", { method: "POST" });
-    // with Figbloom sign-in, the sign-in page ends its own session too, then shows "You're signed out"
-    const body = (await res.json().catch(() => null)) as { logoutUrl?: unknown } | null;
-    if (typeof body?.logoutUrl === "string") {
-      window.location.assign(body.logoutUrl);
-      return;
-    }
-    router.push("/login");
-    router.refresh();
+    // with Figbloom sign-in, the sign-in page ends its own session too, then shows "You're signed out"; with the
+    // Figbloom bar on, the portal's sign-out does (src/app/api/auth/logout/route.ts)
+    await signOutOfCrm(() => {
+      router.push("/login");
+      router.refresh();
+    });
   }
 
   return (
