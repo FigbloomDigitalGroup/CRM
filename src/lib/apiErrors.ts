@@ -47,6 +47,7 @@ export type ApiErrorCode =
   | "IDEMPOTENCY_IN_PROGRESS"
   | "FILE_UNAVAILABLE"
   | "SERVICE_UNAVAILABLE"
+  | "ACCOUNT_SWITCH_REFUSED"
   | "INTERNAL_ERROR";
 
 export interface FieldError {

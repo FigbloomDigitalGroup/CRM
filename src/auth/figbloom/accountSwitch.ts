@@ -24,6 +24,8 @@ import type { SwitchMode } from "./attemptCookie";
 
 export const SWITCH_PAUSE_COOKIE = "figbloom_switch_tried";
 export const SWITCH_PAUSE_SECONDS = 5 * 60;
+/** The pause after a switch came back as the same account: switching again soon can't help. */
+export const SAME_ACCOUNT_PAUSE_SECONDS = 60 * 60;
 /** The GET route that switches for a ?figbloom_company= link. */
 export const SWITCH_PATH = "/auth/figbloom/switch";
 /** The POST route the bar's handler calls. */

@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 import { getCurrentUserId } from "@/auth/requestContext";
 import { organizationSlugForFigbloomCompany } from "@/services/figbloomCompanyService";
-import { headers } from "next/headers";
-import { switchPathFor, switchPaused } from "@/auth/figbloom/accountSwitch";
-import { autoSignInEnabled } from "@/auth/figbloom/autoSignIn";
-import { organizationForTenant } from "@/services/platformLinkService";
+import { cookies } from "next/headers";
+import { SWITCH_PAUSE_COOKIE, switchPathFor } from "@/auth/figbloom/accountSwitch";
+import { SESSION_COOKIE_NAME } from "@/auth/session";
+import { linkSwitchWanted } from "@/services/accountSwitchService";
 
 // V1 has exactly one organization (FigBloom itself), so this skips
 // straight to it rather than building an organization picker nothing needs yet.
@@ -19,9 +19,13 @@ export default async function RootPage({ searchParams }: { searchParams: Promise
   const slug = typeof company === "string" ? await organizationSlugForFigbloomCompany(userId, company) : null;
   // the company is one of CRM's, but not this person's: switch to the account Figbloom is signed in as, once per 5
   // minutes (src/auth/figbloom/accountSwitch.ts; the switch route checks it all again)
-  if (!slug && typeof company === "string" && autoSignInEnabled() && !switchPaused((await headers()).get("cookie"))) {
-    const to = switchPathFor(`/?${new URLSearchParams({ figbloom_company: company })}`);
-    if (to && (await organizationForTenant(company.trim()).catch(() => null))) redirect(to);
+  if (!slug && typeof company === "string") {
+    const next = `/?${new URLSearchParams({ figbloom_company: company })}`;
+    const jar = await cookies();
+    const to = switchPathFor(next);
+    if (to && (await linkSwitchWanted({ token: jar.get(SESSION_COOKIE_NAME)?.value, paused: !!jar.get(SWITCH_PAUSE_COOKIE)?.value, next }))) {
+      redirect(to);
+    }
   }
   redirect(`/o/${slug ?? DEFAULT_ORG_SLUG}`);
 }

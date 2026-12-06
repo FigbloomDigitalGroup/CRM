@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { pageNameFor } from "@/auth/figbloom/bar";
 import { signOutOfCrm } from "./signOut";
-import { ACCOUNT_MISMATCH_EVENT, SWITCH_API_PATH, switchPaused, takePairGuard } from "@/auth/figbloom/accountSwitch";
+import { ACCOUNT_MISMATCH_EVENT, pairGuardKey, SWITCH_API_PATH, switchPaused, takePairGuard } from "@/auth/figbloom/accountSwitch";
 
 /**
  * The Figbloom bar across the top of CRM (ERP PORTAL_CONTRACT.md 5.4; src/auth/figbloom/bar.ts), shown only while
@@ -40,11 +40,14 @@ declare module "react" {
 
 const signOut = () => signOutOfCrm(() => window.location.assign("/login"));
 
+export type SwitchOutcome = "switched" | "refused" | "failed";
+
 /**
  * Asks CRM to switch to the portal's account and goes where it says (Figbloom sign-in by itself, back to this page).
- * CRM's session is replaced only if the portal's account can get in, and kept otherwise.
+ * CRM's session is replaced only if the portal's account can get in, and kept otherwise. "refused": CRM said no (409);
+ * "failed": no answer, or an unexpected one.
  */
-export async function switchToPortalAccount(portalSub: string, productSub: string): Promise<boolean> {
+export async function switchToPortalAccount(portalSub: string, productSub: string): Promise<SwitchOutcome> {
   const next = `${window.location.pathname}${window.location.search}`;
   const res = await fetch(SWITCH_API_PATH, {
     method: "POST",
@@ -52,25 +55,48 @@ export async function switchToPortalAccount(portalSub: string, productSub: strin
     body: JSON.stringify({ portalSub, productSub, next }),
   }).catch(() => null);
   const body = (await res?.json().catch(() => null)) as { location?: unknown } | null;
-  if (!res?.ok || typeof body?.location !== "string") return false;
-  window.location.assign(body.location);
-  return true;
+  if (res?.ok && typeof body?.location === "string") {
+    window.location.assign(body.location);
+    return "switched";
+  }
+  return res?.status === 409 ? "refused" : "failed";
 }
+
+type GuardStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /**
  * The bar's `figbloom-bar-account-mismatch` (src/auth/figbloom/accountSwitch.ts), for this session's Figbloom sub. It
  * takes the event over (preventDefault) only when the event names this session's account, no switch happened in this
  * browser in the last 5 minutes, and this tab hasn't tried the same portal and CRM account pair in the last 10
- * minutes. Otherwise the event is left to the bar, which shows its own notice.
+ * minutes; otherwise the event is left to the bar, which shows its own notice.
+ *
+ * Once taken over, the page can't hand the event back, so when CRM refuses (or can't be reached) it shows its own
+ * notice instead (`notify`). A failure to reach CRM frees the pair's guard for the next page; a refusal keeps it.
  */
-export function accountMismatchHandler(userSub: string | null, storage: () => Pick<Storage, "getItem" | "setItem"> | null) {
+export function accountMismatchHandler(
+  userSub: string | null,
+  storage: () => GuardStorage | null,
+  notify: (outcome: Exclude<SwitchOutcome, "switched">) => void = () => undefined,
+  attempt: typeof switchToPortalAccount = switchToPortalAccount,
+) {
   return (event: Event) => {
     const detail = (event as CustomEvent<{ portalSub?: unknown; productSub?: unknown }>).detail;
     const portalSub = typeof detail?.portalSub === "string" ? detail.portalSub : "";
     if (!userSub || !portalSub || detail?.productSub !== userSub || portalSub === userSub) return;
-    if (switchPaused(document.cookie) || !takePairGuard(storage(), portalSub, userSub)) return;
+    const store = storage();
+    if (switchPaused(document.cookie) || !takePairGuard(store, portalSub, userSub)) return;
     event.preventDefault();
-    void switchToPortalAccount(portalSub, userSub);
+    void attempt(portalSub, userSub).then((outcome) => {
+      if (outcome === "switched") return;
+      if (outcome === "failed") {
+        try {
+          store?.removeItem(pairGuardKey(portalSub, userSub));
+        } catch {
+          // nothing to free
+        }
+      }
+      notify(outcome);
+    });
   };
 }
 
@@ -87,13 +113,15 @@ export function FigbloomBar({ scriptUrl, homeUrl, userSub, userEmail, company }:
   // the bar's script is added only once the handlers below are listening: it is an async module and may fire its
   // events as soon as it runs (it sends the account mismatch once per page load)
   const [listening, setListening] = useState(false);
+  // CRM's own notice, when it took the bar's account-mismatch event over and couldn't switch
+  const [notice, setNotice] = useState(false);
 
   useEffect(() => {
     const onSignOut = (event: Event) => {
       event.preventDefault();
       void signOut();
     };
-    const onMismatch = accountMismatchHandler(userSub, sessionStore);
+    const onMismatch = accountMismatchHandler(userSub, sessionStore, () => setNotice(true));
     document.addEventListener("figbloom-bar-sign-out", onSignOut);
     document.addEventListener(ACCOUNT_MISMATCH_EVENT, onMismatch);
     setListening(true);
@@ -121,6 +149,19 @@ export function FigbloomBar({ scriptUrl, homeUrl, userSub, userEmail, company }:
           Sign out
         </button>
       </figbloom-bar>
+      {notice && (
+        <div className="figbloom-account-notice" role="status">
+          <span>
+            Figbloom is signed in as another account here. CRM stays signed in as {userEmail}.
+          </span>
+          <button type="button" onClick={() => void signOut()}>
+            Sign out
+          </button>
+          <button type="button" aria-label="Dismiss" onClick={() => setNotice(false)}>
+            ×
+          </button>
+        </div>
+      )}
     </>
   );
 }

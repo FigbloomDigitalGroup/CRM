@@ -4379,3 +4379,18 @@ a.task-link:hover {
 .app-shell.below-figbloom-bar .list-with-side-rail {
   top: calc(var(--figbloom-bar-height, 48px) + 20px);
 }
+
+/* CRM's own notice under the Figbloom bar when it couldn't switch to Figbloom's account (FigbloomBar.tsx) */
+.figbloom-account-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: 14px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+
+.figbloom-account-notice span {
+  flex: 1;
+}

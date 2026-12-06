@@ -1,7 +1,7 @@
-import { render } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FigbloomBar } from "../../src/app/o/[orgSlug]/_shared/FigbloomBar";
-import { ACCOUNT_MISMATCH_EVENT, SWITCH_PAUSE_COOKIE } from "../../src/auth/figbloom/accountSwitch";
+import { accountMismatchHandler, FigbloomBar } from "../../src/app/o/[orgSlug]/_shared/FigbloomBar";
+import { ACCOUNT_MISMATCH_EVENT, pairGuardKey, SWITCH_PAUSE_COOKIE } from "../../src/auth/figbloom/accountSwitch";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/o/figbloom/deals" }));
 
@@ -70,5 +70,32 @@ describe("the account-mismatch handler", () => {
   it("an event without the portal's account is left to the bar", () => {
     render(<FigbloomBar {...props} />);
     expect(mismatch("crm-sub", "").defaultPrevented).toBe(false);
+  });
+
+  it("when CRM refuses, it shows its own notice (the event can't go back to the bar) and keeps the pair's guard (review 2)", async () => {
+    render(<FigbloomBar {...props} />);
+    await act(async () => {
+      expect(mismatch("crm-sub").defaultPrevented).toBe(true);
+    });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Figbloom is signed in as another account here\. CRM stays signed in as a@example\.test/));
+    expect(sessionStorage.getItem(pairGuardKey("portal-sub", "crm-sub"))).not.toBeNull();
+  });
+
+  it("when CRM can't be reached, it shows the notice too and frees the pair's guard for the next page (review 2)", async () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    const notify = vi.fn();
+    const handler = accountMismatchHandler("crm-sub", () => storage, notify, async () => "failed");
+    const event = new CustomEvent(ACCOUNT_MISMATCH_EVENT, { detail: { portalSub: "p", productSub: "crm-sub" }, cancelable: true });
+    handler(event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("failed"));
+    expect(store.has(pairGuardKey("p", "crm-sub"))).toBe(false);
+  });
+
+  it("the fallback links work before the bar's script has loaded (review 6)", () => {
+    render(<FigbloomBar {...props} />);
+    expect(screen.getByRole("link", { name: "Figbloom home" }).getAttribute("href")).toBe(props.homeUrl);
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 });

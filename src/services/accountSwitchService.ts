@@ -1,6 +1,7 @@
 import { adminDb } from "../db/adminClient";
 import { lookupSession, revokeSession } from "../auth/session";
 import { safeNext } from "../auth/figbloom/settings";
+import { autoSignInEnabled } from "../auth/figbloom/autoSignIn";
 import type { SwitchMode } from "../auth/figbloom/attemptCookie";
 import type { FigbloomIdentity } from "../auth/figbloom/oidc";
 import { organizationForTenant } from "./platformLinkService";
@@ -20,6 +21,16 @@ export async function activeSessionOf(token: string | undefined | null): Promise
   return user ? { userId: found.userId, identitySub: user.identitySub } : null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The platform company a page from Figbloom names (?figbloom_company=), when it is a real company id (a UUID). */
+export function figbloomCompanyOf(next: string | null): string | null {
+  const path = safeNext(next);
+  if (!path) return null;
+  const company = new URL(path, "http://crm.invalid").searchParams.get("figbloom_company")?.trim() ?? "";
+  return UUID.test(company) ? company : null;
+}
+
 /** The organisation a page from Figbloom asks for: /o/<slug>, else the platform company in ?figbloom_company=. */
 export async function organizationOfLink(next: string | null): Promise<string | null> {
   const path = safeNext(next);
@@ -35,7 +46,7 @@ export async function organizationOfLink(next: string | null): Promise<string | 
     }
     return (await adminDb.organization.findUnique({ where: { slug: decoded }, select: { id: true } }))?.id ?? null;
   }
-  const company = url.searchParams.get("figbloom_company")?.trim();
+  const company = figbloomCompanyOf(path);
   return company ? await organizationForTenant(company).catch(() => null) : null;
 }
 
@@ -51,11 +62,26 @@ async function activeMember(userId: string, organizationId?: string): Promise<bo
  */
 export async function switchNeededForLink(token: string | undefined | null, next: string | null): Promise<boolean> {
   const path = safeNext(next);
-  if (!path || !new URL(path, "http://crm.invalid").searchParams.get("figbloom_company")?.trim()) return false;
+  if (!path || !figbloomCompanyOf(path)) return false;
   const session = await activeSessionOf(token);
   if (!session) return false;
   const organizationId = await organizationOfLink(path);
   return !!organizationId && !(await activeMember(session.userId, organizationId));
+}
+
+/**
+ * The one decision for a ?figbloom_company= page, shared by the organisation layout, "/" and the switch route: try a
+ * switch only with automatic sign-in on, outside the pause, and when switchNeededForLink says so.
+ */
+export async function linkSwitchWanted(input: { token: string | undefined | null; paused: boolean; next: string | null }): Promise<boolean> {
+  if (!autoSignInEnabled() || input.paused) return false;
+  return switchNeededForLink(input.token, input.next);
+}
+
+/** Whether this user can open the page a link asks for (an active member of its organisation; true when it names none). */
+export async function userCanOpenLink(userId: string, next: string | null): Promise<boolean> {
+  const organizationId = await organizationOfLink(next);
+  return !organizationId || (await activeMember(userId, organizationId));
 }
 
 /** For the bar: whether the portal's account (its Figbloom sub) is a CRM user with an active membership anywhere. */

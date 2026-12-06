@@ -22,6 +22,10 @@ vi.mock("../src/auth/figbloom/oidc", async (importOriginal) => ({
   },
   verifyIdToken: async () => oidc.identity,
 }));
+vi.mock("../src/services/accountSwitchService", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/services/accountSwitchService")>();
+  return { ...real, endSessionForSwitch: vi.fn(real.endSessionForSwitch) };
+});
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (name in jar.values ? { name, value: jar.values[name] } : undefined) }),
   headers: async () => new Headers(),
@@ -40,7 +44,8 @@ import {
 import { createSession, lookupSession, SESSION_COOKIE_NAME } from "../src/auth/session";
 import { adminDb } from "../src/db/adminClient";
 import { middleware } from "../src/middleware";
-import { portalAccountCanEnter, switchNeededForLink } from "../src/services/accountSwitchService";
+import * as switchService from "../src/services/accountSwitchService";
+import { linkSwitchWanted, portalAccountCanEnter, switchNeededForLink } from "../src/services/accountSwitchService";
 import { createTestMembership, createTestOrganization } from "./helpers/fixtures";
 
 const BASE = "https://crm.example.test";
@@ -202,6 +207,84 @@ describe("a ?figbloom_company= link to an organisation the person isn't in", () 
     expect((await lookupSession(token)).state).toBe("active");
   });
 
+  it("a bar switch whose new account isn't in the page's organisation lands on its own organisation (review 1)", async () => {
+    const { other, token } = await signedInElsewhere();
+    const elsewhere = await createTestOrganization("PortalsOwn");
+    const portal = await portalAccount(elsewhere.id);
+    oidc.identity = { sub: portal.sub, email: portal.user.email, emailVerified: true, name: null };
+    const res = await callback("any", `/o/${other.slug}/deals`);
+    expect(res.headers.get("location")).toBe(`${BASE}/o/${elsewhere.slug}`);
+    expect(newSessionCookie(res)).toBe(true);
+    expect((await lookupSession(token)).state).toBe("revoked");
+  });
+
+  it("ending the old session can fail without costing the new one (review 4)", async () => {
+    const { other, token } = await signedInElsewhere();
+    const portal = await portalAccount(other.id);
+    oidc.identity = { sub: portal.sub, email: portal.user.email, emailVerified: true, name: null };
+    vi.mocked(switchService.endSessionForSwitch).mockRejectedValueOnce(new Error("database away"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const res = await callback("link", `/o/${other.slug}?figbloom_company=${randomUUID()}`);
+    error.mockRestore();
+    expect(newSessionCookie(res)).toBe(true);
+    expect(res.headers.get("location")).toMatch(new RegExp(`/o/${other.slug}`));
+    expect((await lookupSession(token)).state).toBe("active"); // left as it was; the new cookie replaces it in the browser
+  });
+
+  it("clears the attempt cookie on its own path, and the automatic sign-in pause, on every way out (reviews 5, 7)", async () => {
+    const { other } = await signedInElsewhere();
+    const portal = await portalAccount(other.id);
+    const attemptCleared = new RegExp(`${ATTEMPT_COOKIE}=; Path=/auth/figbloom; [^,]*Max-Age=0`);
+    // kept (an outsider)
+    oidc.identity = { sub: randomUUID(), email: "x@example.test", emailVerified: true, name: null };
+    const kept = (await callback("link", `/o/${other.slug}`)).headers.get("set-cookie")!;
+    expect(kept).toMatch(attemptCleared);
+    expect(kept).toMatch(/figbloom_auto_tried=; Path=\/; [^,]*Max-Age=0/);
+    // switched
+    oidc.identity = { sub: portal.sub, email: portal.user.email, emailVerified: true, name: null };
+    expect((await callback("link", `/o/${other.slug}`)).headers.get("set-cookie")).toMatch(attemptCleared);
+    // a refusal on a normal sign-in (the error page)
+    jar.values[ATTEMPT_COOKIE] = encodeAttempt({ state: "s", codeVerifier: "v", next: null });
+    const { GET } = await import("../src/app/auth/figbloom/callback/route");
+    const failed = await GET(new Request(`${BASE}/auth/figbloom/callback?error=access_denied&state=s`));
+    expect(failed.headers.get("location")).toMatch(/\/auth\/figbloom\/error/);
+    expect(failed.headers.get("set-cookie")).toMatch(attemptCleared);
+  });
+
+  it("a switch that comes back as the same account pauses switching for an hour (review 8)", async () => {
+    const { other, user, sub, token } = await signedInElsewhere();
+    oidc.identity = { sub, email: user.email, emailVerified: true, name: null };
+    // the same person, now a member: nothing to switch, and no new session
+    const role = await adminDb.role.findUniqueOrThrow({ where: { key: "SALES" } });
+    await adminDb.membership.create({ data: { organizationId: other.id, userId: user.id, roleId: role.id, joinedAt: new Date() } });
+    const res = await callback("any", `/o/${other.slug}`);
+    expect(newSessionCookie(res)).toBe(false);
+    expect(res.headers.get("set-cookie")).toMatch(new RegExp(`${SWITCH_PAUSE_COOKIE}=1; Path=/; Expires=[^;]+; Max-Age=3600`));
+    expect((await lookupSession(token)).state).toBe("active");
+  });
+
+  it("the layout, '/' and the switch route make one decision; a disagreement still ends with the pause (review 3)", async () => {
+    const { other, token } = await signedInElsewhere();
+    const tenantId = randomUUID();
+    await adminDb.platformLink.create({ data: { entityKind: "tenant", localId: other.id, platformId: tenantId } });
+    // a figbloom_company that isn't a company id never switches, by slug or on "/"
+    expect(await linkSwitchWanted({ token, paused: false, next: `/o/${other.slug}?figbloom_company=not-a-uuid` })).toBe(false);
+    expect(await linkSwitchWanted({ token, paused: false, next: "/?figbloom_company=not-a-uuid" })).toBe(false);
+    expect(await linkSwitchWanted({ token, paused: false, next: `/?figbloom_company=${tenantId}` })).toBe(true);
+    expect(await linkSwitchWanted({ token, paused: true, next: `/?figbloom_company=${tenantId}` })).toBe(false);
+
+    // the layout said yes, but by the time the switch route runs the person is in the organisation: the route goes on to
+    // the page and still sets the pause, so the layout can't send them back straight away
+    const next = `/o/${other.slug}?figbloom_company=${tenantId}`;
+    expect(await linkSwitchWanted({ token, paused: false, next })).toBe(true);
+    const role = await adminDb.role.findUniqueOrThrow({ where: { key: "SALES" } });
+    const sessionUser = (await lookupSession(token)) as { userId: string };
+    await adminDb.membership.create({ data: { organizationId: other.id, userId: sessionUser.userId, roleId: role.id, joinedAt: new Date() } });
+    const res = await getSwitch(next);
+    expect(res.headers.get("location")).toBe(`${BASE}${next}`);
+    expect(res.headers.get("set-cookie")).toMatch(new RegExp(`${SWITCH_PAUSE_COOKIE}=1; Path=/`));
+  });
+
   it("no loop: within 5 minutes of a switch it just goes on to the page", async () => {
     const { other, token } = await signedInElsewhere();
     jar.values[SWITCH_PAUSE_COOKIE] = "1";
@@ -262,12 +345,24 @@ describe("the bar's figbloom-bar-account-mismatch", () => {
   it("keeps CRM's session when the portal's account can't use CRM, isn't this session's, or within 5 minutes (no loop)", async () => {
     stub(BAR);
     const { token, sub } = await signedInElsewhere();
-    const code = async (body: unknown) => ((await postSwitch(body)) as Response).json().then((b: { code?: string }) => b.code);
-    expect(await code({ portalSub: randomUUID(), productSub: sub, next: "/" })).toBe("NO_ACCESS");
+    // the standard error envelope (buildErrorResponse): 409 ACCOUNT_SWITCH_REFUSED, with the reason in the message
+    const refusal = async (body: unknown) => {
+      const res = await postSwitch(body);
+      const json = (await res.json()) as { code?: string; message?: string; requestId?: string };
+      expect(res.status).toBe(409);
+      expect(json.code).toBe("ACCOUNT_SWITCH_REFUSED");
+      expect(json.requestId).toEqual(expect.any(String));
+      return json.message;
+    };
+    expect(await refusal({ portalSub: randomUUID(), productSub: sub, next: "/" })).toMatch(/can't use CRM/);
     expect(await portalAccountCanEnter("")).toBe(false);
-    expect(await code({ portalSub: randomUUID(), productSub: randomUUID(), next: "/" })).toBe("NOT_THIS_SESSION");
+    expect(await refusal({ portalSub: randomUUID(), productSub: randomUUID(), next: "/" })).toMatch(/isn't the account/);
+    // the body is checked against its Zod DTO
+    const bad = await postSwitch({ productSub: sub });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { code: string }).code).toBe("VALIDATION_FAILED");
     jar.values[SWITCH_PAUSE_COOKIE] = "1";
-    expect(await code({ portalSub: randomUUID(), productSub: sub, next: "/" })).toBe("SWITCH_PAUSED");
+    expect(await refusal({ portalSub: randomUUID(), productSub: sub, next: "/" })).toMatch(/a moment ago/);
     expect((await lookupSession(token)).state).toBe("active");
   });
 
