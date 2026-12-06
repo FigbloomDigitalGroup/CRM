@@ -1,7 +1,10 @@
 import { canUseResource } from "@/auth/permissions";
 import { redirect } from "next/navigation";
 import { hasPermission } from "@/auth/context";
-import { UnauthorizedError } from "@/auth/errors";
+import { NoActiveMembershipError, UnauthorizedError } from "@/auth/errors";
+import { headers } from "next/headers";
+import { CRM_URL_HEADER, switchPathFor, switchPaused } from "@/auth/figbloom/accountSwitch";
+import { autoSignInEnabled } from "@/auth/figbloom/autoSignIn";
 import { resolveRequestContext } from "@/auth/requestContext";
 import { adminDb } from "@/db/adminClient";
 import { LogoutButton } from "./LogoutButton";
@@ -29,6 +32,13 @@ export default async function OrgLayout({
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       redirect("/login");
+    }
+    // a link from Figbloom to an organisation this person isn't in: switch to the account Figbloom is signed in as
+    // (src/auth/figbloom/accountSwitch.ts), once per 5 minutes; otherwise the "no access" below, as before
+    if (err instanceof NoActiveMembershipError && autoSignInEnabled()) {
+      const asked = await headers();
+      const to = switchPathFor(asked.get(CRM_URL_HEADER));
+      if (to && !switchPaused(asked.get("cookie"))) redirect(to);
     }
     return (
       <div className="auth-shell">

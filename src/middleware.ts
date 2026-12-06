@@ -3,6 +3,7 @@ import { allowedOrigins, isCsrfProtectedRequest, isSameOriginRequest } from "@/l
 import { figbloomPageRedirect } from "@/auth/figbloom/pageRedirect";
 import { AUTO_TRIED_COOKIE, autoSignInTarget, CRM_SESSION_COOKIE, isSpeculative, SPECULATIVE_REFUSAL_STATUS } from "@/auth/figbloom/autoSignIn";
 import { barPageHeaders } from "@/auth/figbloom/bar";
+import { CRM_URL_HEADER } from "@/auth/figbloom/accountSwitch";
 
 /**
  * Four jobs, all before any page or route runs:
@@ -49,7 +50,12 @@ export function middleware(request: NextRequest) {
   if (!isCsrfProtectedRequest(request.method, pathname)) {
     if (isApi) return NextResponse.next();
     const headers = barPageHeaders();
-    const response = NextResponse.next();
+    // the page asked for, for the organisation layout (a layout can't see the URL): a ?figbloom_company= link to an
+    // organisation the person isn't in switches accounts (src/auth/figbloom/accountSwitch.ts). Always set here, so a
+    // header sent by the browser is never trusted.
+    const forwarded = new Headers(request.headers);
+    forwarded.set(CRM_URL_HEADER, `${pathname}${request.nextUrl.search}`);
+    const response = NextResponse.next({ request: { headers: forwarded } });
     for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
     return response;
   }

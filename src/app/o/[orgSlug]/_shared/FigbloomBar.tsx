@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { pageNameFor } from "@/auth/figbloom/bar";
 import { signOutOfCrm } from "./signOut";
+import { ACCOUNT_MISMATCH_EVENT, SWITCH_API_PATH, switchPaused, takePairGuard } from "@/auth/figbloom/accountSwitch";
 
 /**
  * The Figbloom bar across the top of CRM (ERP PORTAL_CONTRACT.md 5.4; src/auth/figbloom/bar.ts), shown only while
@@ -39,22 +40,74 @@ declare module "react" {
 
 const signOut = () => signOutOfCrm(() => window.location.assign("/login"));
 
+/**
+ * Asks CRM to switch to the portal's account and goes where it says (Figbloom sign-in by itself, back to this page).
+ * CRM's session is replaced only if the portal's account can get in, and kept otherwise.
+ */
+export async function switchToPortalAccount(portalSub: string, productSub: string): Promise<boolean> {
+  const next = `${window.location.pathname}${window.location.search}`;
+  const res = await fetch(SWITCH_API_PATH, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ portalSub, productSub, next }),
+  }).catch(() => null);
+  const body = (await res?.json().catch(() => null)) as { location?: unknown } | null;
+  if (!res?.ok || typeof body?.location !== "string") return false;
+  window.location.assign(body.location);
+  return true;
+}
+
+/**
+ * The bar's `figbloom-bar-account-mismatch` (src/auth/figbloom/accountSwitch.ts), for this session's Figbloom sub. It
+ * takes the event over (preventDefault) only when the event names this session's account, no switch happened in this
+ * browser in the last 5 minutes, and this tab hasn't tried the same portal and CRM account pair in the last 10
+ * minutes. Otherwise the event is left to the bar, which shows its own notice.
+ */
+export function accountMismatchHandler(userSub: string | null, storage: () => Pick<Storage, "getItem" | "setItem"> | null) {
+  return (event: Event) => {
+    const detail = (event as CustomEvent<{ portalSub?: unknown; productSub?: unknown }>).detail;
+    const portalSub = typeof detail?.portalSub === "string" ? detail.portalSub : "";
+    if (!userSub || !portalSub || detail?.productSub !== userSub || portalSub === userSub) return;
+    if (switchPaused(document.cookie) || !takePairGuard(storage(), portalSub, userSub)) return;
+    event.preventDefault();
+    void switchToPortalAccount(portalSub, userSub);
+  };
+}
+
+const sessionStore = () => {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+};
+
 export function FigbloomBar({ scriptUrl, homeUrl, userSub, userEmail, company }: FigbloomBarProps) {
   const pathname = usePathname() ?? "/";
+  // the bar's script is added only once the handlers below are listening: it is an async module and may fire its
+  // events as soon as it runs (it sends the account mismatch once per page load)
+  const [listening, setListening] = useState(false);
 
   useEffect(() => {
     const onSignOut = (event: Event) => {
       event.preventDefault();
       void signOut();
     };
+    const onMismatch = accountMismatchHandler(userSub, sessionStore);
     document.addEventListener("figbloom-bar-sign-out", onSignOut);
-    return () => document.removeEventListener("figbloom-bar-sign-out", onSignOut);
-  }, []);
+    document.addEventListener(ACCOUNT_MISMATCH_EVENT, onMismatch);
+    setListening(true);
+    return () => {
+      document.removeEventListener("figbloom-bar-sign-out", onSignOut);
+      document.removeEventListener(ACCOUNT_MISMATCH_EVENT, onMismatch);
+    };
+  }, [userSub]);
 
   return (
     <>
-      {/* a module script, loaded once: async makes React treat it as a resource (deduplicated across pages) */}
-      <script type="module" async src={scriptUrl} crossOrigin="anonymous" />
+      {/* a module script, loaded once (async: React treats it as a resource, deduplicated across pages), only after the
+          handlers above are listening */}
+      {listening && <script type="module" async src={scriptUrl} crossOrigin="anonymous" />}
       <figbloom-bar
         product="crm"
         user-sub={userSub ?? undefined}

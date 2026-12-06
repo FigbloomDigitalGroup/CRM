@@ -9,6 +9,7 @@ import {
   SPECULATIVE_REFUSAL_STATUS,
 } from "@/auth/figbloom/autoSignIn";
 import { newSignInAttempt } from "@/auth/figbloom/oidc";
+import { SWITCH_PARAM } from "@/auth/figbloom/accountSwitch";
 import { authorizeUrl, figbloomSettings, figbloomSignInEnabled, safeNext } from "@/auth/figbloom/settings";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,9 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const next = safeNext(params.get("next"));
   const auto = params.get(AUTO_PARAM) === "1" && autoSignInEnabled();
+  // an account switch (src/auth/figbloom/accountSwitch.ts), only ever automatic
+  const mode = params.get(SWITCH_PARAM);
+  const switchTo = auto && (mode === "any" || mode === "link") ? mode : undefined;
 
   // the browser looking ahead (a prerender or prefetch from the Figbloom bar) never starts an attempt: 425, never a 2xx
   // (the browser would keep that as the page and the click would do nothing), and no cookie is written, so a sign-in
@@ -40,7 +44,7 @@ export async function GET(request: Request) {
   const { state, codeVerifier, codeChallenge } = newSignInAttempt();
 
   const response = NextResponse.redirect(authorizeUrl(settings, state, codeChallenge, auto ? { prompt: "none" } : {}));
-  response.cookies.set(ATTEMPT_COOKIE, encodeAttempt({ state, codeVerifier, next, ...(auto ? { auto: true } : {}) }), attemptCookieOptions);
+  response.cookies.set(ATTEMPT_COOKIE, encodeAttempt({ state, codeVerifier, next, ...(auto ? { auto: true } : {}), ...(switchTo ? { switchTo } : {}) }), attemptCookieOptions);
   if (auto) response.cookies.set(AUTO_TRIED_COOKIE, "1", autoTriedCookieOptions());
   response.headers.set("Cache-Control", "no-store");
   return response;

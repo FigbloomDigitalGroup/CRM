@@ -634,6 +634,15 @@ CRM's organisations from the Figbloom console:
   sign-in with `prompt=none` and comes back to the page. A 5-minute cookie stops loops; `login_required`,
   `interaction_required` and `consent_required` go quietly to `/login`. Look-ahead requests (`Sec-Purpose` prefetch or
   prerender) get `425`, never a 2xx. `/?figbloom_company=<id>` opens that organisation for its members.
+- **Switching to the portal's account** (`src/auth/figbloom/accountSwitch.ts`; needs automatic sign-in, so
+  `COGNITO_SIGN_IN=on`). When CRM's session is a different Figbloom account from the portal's, CRM signs in again by
+  itself (`prompt=none`) as the account Figbloom is signed in as, back to the same page. Two triggers: the bar's
+  `figbloom-bar-account-mismatch` (with `FIGBLOOM_BAR=on`, when its `productSub` is CRM's session and its `portalSub` is a
+  CRM user with an active membership; `POST /api/auth/figbloom-switch`), and a `?figbloom_company=` link to an
+  organisation the person has no active membership in (`GET /auth/figbloom/switch`). The callback replaces CRM's
+  session only if the new account can get in (that organisation, or any for the bar), and keeps it otherwise or on any
+  error; only CRM's session ever ends. At most once per 5 minutes per browser (`figbloom_switch_tried`), and once per
+  account pair in 10 minutes in a tab for the bar, so it can never loop.
 
 ## Member administration
 
