@@ -15,7 +15,14 @@ export interface SignInAttempt {
   next: string | null;
   /** Started by itself for someone arriving from Figbloom (autoSignIn.ts): a quiet error goes to /login. */
   auto?: boolean;
+  /**
+   * An account switch (accountSwitch.ts): the new account replaces CRM's session only if it can get in ("any"
+   * organisation, or the "link" page's organisation); otherwise, and on any error, CRM's session is kept.
+   */
+  switchTo?: SwitchMode;
 }
+
+export type SwitchMode = "any" | "link";
 
 export function encodeAttempt(attempt: SignInAttempt): string {
   return Buffer.from(JSON.stringify(attempt)).toString("base64url");
@@ -31,6 +38,7 @@ export function decodeAttempt(value: string | undefined): SignInAttempt | null {
       codeVerifier: data.codeVerifier,
       next: safeNext(typeof data.next === "string" ? data.next : null),
       ...(data.auto === true ? { auto: true } : {}),
+      ...(data.switchTo === "any" || data.switchTo === "link" ? { switchTo: data.switchTo } : {}),
     };
   } catch {
     return null;

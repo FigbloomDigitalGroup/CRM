@@ -41,6 +41,7 @@ export const ErrorEnvelopeSchema = z.strictObject({
     "IDEMPOTENCY_IN_PROGRESS",
     "FILE_UNAVAILABLE",
     "SERVICE_UNAVAILABLE",
+    "ACCOUNT_SWITCH_REFUSED",
     "INTERNAL_ERROR",
   ]),
   message: z.string(),

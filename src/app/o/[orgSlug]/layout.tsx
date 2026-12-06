@@ -1,7 +1,11 @@
 import { canUseResource } from "@/auth/permissions";
 import { redirect } from "next/navigation";
 import { hasPermission } from "@/auth/context";
-import { UnauthorizedError } from "@/auth/errors";
+import { NoActiveMembershipError, UnauthorizedError } from "@/auth/errors";
+import { cookies, headers } from "next/headers";
+import { CRM_URL_HEADER, SWITCH_PAUSE_COOKIE, switchPathFor } from "@/auth/figbloom/accountSwitch";
+import { SESSION_COOKIE_NAME } from "@/auth/session";
+import { linkSwitchWanted } from "@/services/accountSwitchService";
 import { resolveRequestContext } from "@/auth/requestContext";
 import { adminDb } from "@/db/adminClient";
 import { LogoutButton } from "./LogoutButton";
@@ -29,6 +33,17 @@ export default async function OrgLayout({
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       redirect("/login");
+    }
+    // a link from Figbloom to an organisation this person isn't in: switch to the account Figbloom is signed in as
+    // (src/auth/figbloom/accountSwitch.ts), once per 5 minutes; otherwise the "no access" below, as before
+    if (err instanceof NoActiveMembershipError) {
+      const next = (await headers()).get(CRM_URL_HEADER);
+      const jar = await cookies();
+      const to = switchPathFor(next);
+      const wanted =
+        !!to &&
+        (await linkSwitchWanted({ token: jar.get(SESSION_COOKIE_NAME)?.value, paused: !!jar.get(SWITCH_PAUSE_COOKIE)?.value, next }));
+      if (to && wanted) redirect(to);
     }
     return (
       <div className="auth-shell">
