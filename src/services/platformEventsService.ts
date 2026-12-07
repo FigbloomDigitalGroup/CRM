@@ -22,6 +22,8 @@ import { ADMIN_ROLE_KEY, reportOrganizationMembers, userMembershipsChanged } fro
  * 3. Admins: everyone in the event's `admins` joins as Management, CRM's organisation admin (the contract: "the owner as
  *    Management"; CRM allows several). They already have Figbloom accounts: each is found by email (POST /users never
  *    changes an existing one) and linked by its sub, and gets a "You've been added" email, never a password to choose.
+ *    A CRM user who has the admin's email but no Figbloom account yet is linked only when the platform made that
+ *    account just now (linkDecision); otherwise that admin is left out (logged, and listed in the answer's leftOut).
  *    The email is queued in the same transaction as the membership (platform_sync_queue, kind "added_email"), so a
  *    failure before it goes is made up by the retry or `npm run platform:sync` (sendAddedEmails).
  *    Someone who already has a membership in the organisation (any status) keeps it as it is.
@@ -187,6 +189,8 @@ export interface SetUpResult {
   filled?: string[];
   /** The admins added this time (their emails). */
   added?: string[];
+  /** The event's admins who weren't added, and why (logged too). */
+  leftOut?: { email: string; reason: LeftOutReason }[];
 }
 
 /** Written once CRM's default catalogues are complete for an organisation the platform made (organization_settings). */
@@ -350,18 +354,45 @@ export async function linkTenantHere(organizationId: string, tenantId: string): 
 
 type Tx = Parameters<Parameters<typeof adminDb.$transaction>[0]>[0];
 
+/** Why an admin in the event wasn't added. */
+export type LeftOutReason = "email_not_proven" | "email_linked_to_another_account" | "already_in_organisation";
+
 /**
- * The admin's CRM user, in the transaction: the one with their Figbloom sub, else the one with their email (linked
- * now), else a new one. Null when their email's user is linked to a different Figbloom account.
+ * How an admin's Figbloom account becomes a CRM user (pure, so it is tested on its own):
+ * - "existing": the CRM user already linked to that Figbloom account;
+ * - "new": no CRM user has the email, so one is made, linked;
+ * - "link": a CRM user has the email but no Figbloom account yet, and is linked to this one, only when the platform
+ *   made the account just now (`created: true`). Nobody else can hold a brand-new account. The platform's POST /users
+ *   doesn't say whether an existing account's email is verified, and CRM's own Figbloom sign-in never links by an
+ *   unverified email, so an existing account is not trusted to take over a CRM user by email;
+ * - otherwise the admin is left out, with the reason.
  */
-async function adminUser(tx: Tx, admin: ProfileAdmin, account: FigbloomAccount): Promise<{ id: string; name: string; newUser: boolean; linkedNow: boolean } | null> {
+export function linkDecision(
+  bySub: { id: string } | null,
+  byEmail: { id: string; identitySub: string | null } | null,
+  account: FigbloomAccount,
+): { kind: "existing" | "link"; userId: string } | { kind: "new" } | { kind: "left_out"; reason: LeftOutReason } {
+  if (bySub) return { kind: "existing", userId: bySub.id };
+  if (!byEmail) return { kind: "new" };
+  if (byEmail.identitySub && byEmail.identitySub !== account.sub) return { kind: "left_out", reason: "email_linked_to_another_account" };
+  if (!byEmail.identitySub && !account.created) return { kind: "left_out", reason: "email_not_proven" };
+  return { kind: "link", userId: byEmail.id };
+}
+
+type AdminUser = { id: string; name: string; newUser: boolean; linkedNow: boolean };
+
+/** The admin's CRM user, in the transaction (linkDecision), or why they are left out. */
+async function adminUser(tx: Tx, admin: ProfileAdmin, account: FigbloomAccount): Promise<AdminUser | { leftOut: LeftOutReason }> {
   const bySub = await tx.user.findUnique({ where: { identitySub: account.sub }, select: { id: true, name: true } });
-  if (bySub) return { ...bySub, newUser: false, linkedNow: false };
-  const byEmail = await tx.user.findFirst({ where: { email: { equals: admin.email, mode: "insensitive" } }, select: { id: true, name: true, identitySub: true } });
-  if (byEmail) {
-    if (byEmail.identitySub && byEmail.identitySub !== account.sub) return null;
-    if (!byEmail.identitySub) await tx.user.update({ where: { id: byEmail.id }, data: { identitySub: account.sub } });
-    return { id: byEmail.id, name: byEmail.name, newUser: false, linkedNow: !byEmail.identitySub };
+  const byEmail = bySub
+    ? null
+    : await tx.user.findFirst({ where: { email: { equals: admin.email, mode: "insensitive" } }, select: { id: true, name: true, identitySub: true } });
+  const decision = linkDecision(bySub, byEmail, account);
+  if (decision.kind === "left_out") return { leftOut: decision.reason };
+  if (decision.kind === "existing") return { id: bySub!.id, name: bySub!.name, newUser: false, linkedNow: false };
+  if (decision.kind === "link") {
+    await tx.user.update({ where: { id: byEmail!.id }, data: { identitySub: account.sub } });
+    return { id: byEmail!.id, name: byEmail!.name, newUser: false, linkedNow: true };
   }
   const user = await tx.user.create({
     data: { email: admin.email, name: admin.name ?? admin.email.split("@")[0]!, identitySub: account.sub },
@@ -370,12 +401,14 @@ async function adminUser(tx: Tx, admin: ProfileAdmin, account: FigbloomAccount):
   return { ...user, newUser: true, linkedNow: true };
 }
 
-/** Whether at least one admin can be linked (adminUser would not refuse them). Reads only. */
+/** Whether at least one admin can be added (linkDecision wouldn't leave them out). Reads only. */
 async function anyUsable(accounts: { admin: ProfileAdmin; account: FigbloomAccount }[]): Promise<boolean> {
   for (const { admin, account } of accounts) {
-    if (await adminDb.user.findUnique({ where: { identitySub: account.sub }, select: { id: true } })) return true;
-    const byEmail = await adminDb.user.findFirst({ where: { email: { equals: admin.email, mode: "insensitive" } }, select: { identitySub: true } });
-    if (!byEmail || !byEmail.identitySub || byEmail.identitySub === account.sub) return true;
+    const bySub = await adminDb.user.findUnique({ where: { identitySub: account.sub }, select: { id: true } });
+    const byEmail = bySub
+      ? null
+      : await adminDb.user.findFirst({ where: { email: { equals: admin.email, mode: "insensitive" } }, select: { id: true, identitySub: true } });
+    if (linkDecision(bySub, byEmail, account).kind !== "left_out") return true;
   }
   return false;
 }
@@ -426,10 +459,10 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
   // half-made here and the platform retries
   const accounts: { admin: ProfileAdmin; account: FigbloomAccount }[] = [];
   for (const admin of admins) accounts.push({ admin, account: await orRejected(() => findAccount(admin.email, admin.name ?? admin.email)) });
-  // a new organisation must get at least one admin: refused before anything is made when every admin's email belongs
-  // to a CRM user linked to a different Figbloom account
+  // a new organisation must get at least one Management member: refused before anything is made when no admin can be
+  // added (each one's email belongs to a CRM user linked to another Figbloom account, or not proven: linkDecision)
   if (created && !(await anyUsable(accounts))) {
-    throw new EventRejectedError("Every admin's email belongs to another Figbloom account in CRM.", 409);
+    throw new EventRejectedError("No admin in the event can be added to CRM safely, so no organisation was made.", 409);
   }
 
   const details = profileDetails(e.profile);
@@ -465,12 +498,13 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
   // the admins, as Management; someone already in the organisation keeps what they have
   const role = await adminDb.role.findUniqueOrThrow({ where: { key: ADMIN_ROLE_KEY }, select: { id: true } });
   const added: { userId: string; email: string; name: string; newUser: boolean; linkedNow: boolean }[] = [];
+  const leftOut: { email: string; reason: LeftOutReason }[] = [];
   for (const { admin, account } of accounts) {
     const join = () => adminDb.$transaction(async (tx) => {
       const user = await adminUser(tx, admin, account);
-      if (!user) return null;
+      if ("leftOut" in user) return user;
       const member = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: user.id } }, select: { id: true } });
-      if (member) return null;
+      if (member) return { leftOut: "already_in_organisation" as const };
       await tx.membership.create({ data: { organizationId: orgId, userId: user.id, roleId: role.id, status: "ACTIVE", joinedAt: new Date() } });
       // the "You've been added" email, owed from the moment they are in (same transaction): sent below, and by a
       // retry or `npm run platform:sync` if anything fails before it goes
@@ -488,8 +522,14 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return join();
       throw err;
     });
-    if (joined) added.push({ userId: joined.id, email: admin.email, name: joined.name, newUser: joined.newUser, linkedNow: joined.linkedNow });
-    else console.error("[platform events] one of the event's admins was left out (already in the organisation, or their email is another Figbloom account's)");
+    if ("leftOut" in joined) {
+      leftOut.push({ email: admin.email, reason: joined.leftOut });
+      if (joined.leftOut !== "already_in_organisation") {
+        console.error(`[platform events] one of the event's admins was left out: ${joined.leftOut}`);
+      }
+    } else {
+      added.push({ userId: joined.id, email: admin.email, name: joined.name, newUser: joined.newUser, linkedNow: joined.linkedNow });
+    }
   }
 
   // details from the profile: only those the organisation hasn't set (missing, or only spaces). Each fill is
@@ -516,7 +556,7 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
     action: created ? "organization.set_up_from_figbloom" : "organization.updated_from_figbloom",
     entityType: "Organization",
     entityId: orgId,
-    metadata: { via: "figbloom-platform", source: e.source, eventId: e.eventId, deliveryId, filled, added: added.map((a) => a.email) },
+    metadata: { via: "figbloom-platform", source: e.source, eventId: e.eventId, deliveryId, filled, added: added.map((a) => a.email), leftOut },
   });
 
   // tell the platform which CRM organisation this is (an upsert there)
@@ -526,5 +566,5 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
   await reportOrganizationMembers(orgId, client);
 
   await recordDelivery(deliveryId);
-  return { result: created ? "created" : "updated", organizationId: orgId, filled, added: added.map((a) => a.email) };
+  return { result: created ? "created" : "updated", organizationId: orgId, filled, added: added.map((a) => a.email), leftOut };
 }

@@ -31,6 +31,7 @@ import {
   adminsInOrder,
   DEFAULTS_SEEDED_KEY,
   ensureDefaultsSeeded,
+  linkDecision,
   companyNameOf,
   EventRejectedError,
   freeSlug,
@@ -549,16 +550,69 @@ describe("platform.module.enabled: setting the organisation up", () => {
     expect(await platformTenantIdOf(org.id)).toBe(tenantId);
   });
 
-  it("an existing user is linked by email and joins; another module's event is ignored", async () => {
+  it("an existing unlinked user is linked by email only when the platform made the account just now", async () => {
     const org = await createTestOrganization("Joiner");
     const { user } = await createTestMembership((await createTestOrganization("Elsewhere")).id, "SALES");
     const sub = randomUUID();
-    platform.createUser.mockResolvedValue({ user_sub: sub, created: false });
-    await setUpFromPlatform(randomUUID(), parsed({ localId: org.id, admins: [{ email: user.email, name: "U", role: "owner" }] }), deps());
+    platform.createUser.mockResolvedValue({ user_sub: sub, created: true });
+    const r = await setUpFromPlatform(randomUUID(), parsed({ localId: org.id, admins: [{ email: user.email, name: "U", role: "owner" }] }), deps());
     expect((await adminDb.user.findUniqueOrThrow({ where: { id: user.id } })).identitySub).toBe(sub);
     expect(await adminDb.membership.count({ where: { organizationId: org.id, userId: user.id, status: "ACTIVE" } })).toBe(1);
+    expect(r.leftOut).toEqual([]);
 
     expect(await setUpFromPlatform(randomUUID(), parsed({ module: "hr" }), deps())).toEqual({ result: "ignored" });
+  });
+
+  it("security: an existing Figbloom account (email not proven) never takes over an unlinked CRM user by email", async () => {
+    const org = await createTestOrganization("Victim");
+    const { user } = await createTestMembership((await createTestOrganization("VictimsOwn")).id, "MANAGEMENT");
+    const other = `other.${randomUUID().slice(0, 6)}@example.test`;
+    const attacker = randomUUID();
+    platform.createUser.mockImplementation(async ({ email }: { email: string }) => ({ user_sub: email === user.email ? attacker : randomUUID(), created: email !== user.email }));
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await setUpFromPlatform(
+      randomUUID(),
+      parsed({ localId: org.id, admins: [{ email: user.email, name: "U", role: "owner" }, { email: other, name: "O", role: "admin" }] }),
+      deps(),
+    );
+    expect(error).toHaveBeenCalledWith("[platform events] one of the event's admins was left out: email_not_proven");
+    error.mockRestore();
+    expect(r.leftOut).toEqual([{ email: user.email, reason: "email_not_proven" }]);
+    expect(r.added).toEqual([other]);
+    expect((await adminDb.user.findUniqueOrThrow({ where: { id: user.id } })).identitySub).toBeNull();
+    expect(await adminDb.membership.count({ where: { organizationId: org.id, userId: user.id } })).toBe(0);
+    expect(await adminDb.user.count({ where: { identitySub: attacker } })).toBe(0);
+  });
+
+  it("security: a new organisation whose only admin isn't proven is refused (409) before anything is made", async () => {
+    const { user } = await createTestMembership((await createTestOrganization("Somebody")).id, "SALES");
+    platform.createUser.mockResolvedValue({ user_sub: randomUUID(), created: false });
+    const tenantId = randomUUID();
+    await expect(setUpFromPlatform(randomUUID(), parsed({ tenantId, admins: [{ email: user.email, name: "U", role: "owner" }] }), deps())).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await organizationForTenant(tenantId)).toBeNull();
+    expect((await adminDb.user.findUniqueOrThrow({ where: { id: user.id } })).identitySub).toBeNull();
+  });
+
+  it("an admin already linked to that Figbloom account joins as before, whatever created says", async () => {
+    const org = await createTestOrganization("Linked");
+    const { user } = await createTestMembership((await createTestOrganization("TheirOwn")).id, "SALES");
+    const sub = randomUUID();
+    await adminDb.user.update({ where: { id: user.id }, data: { identitySub: sub } });
+    platform.createUser.mockResolvedValue({ user_sub: sub, created: false });
+    const r = await setUpFromPlatform(randomUUID(), parsed({ localId: org.id, admins: [{ email: user.email, name: "U", role: "owner" }] }), deps());
+    expect(r.added).toEqual([user.email]);
+    expect(await adminDb.membership.count({ where: { organizationId: org.id, userId: user.id, status: "ACTIVE" } })).toBe(1);
+  });
+
+  it("the link decision, case by case", () => {
+    const account = (created: boolean) => ({ sub: "s", created });
+    expect(linkDecision({ id: "u" }, null, account(false))).toEqual({ kind: "existing", userId: "u" });
+    expect(linkDecision(null, null, account(false))).toEqual({ kind: "new" });
+    expect(linkDecision(null, { id: "u", identitySub: null }, account(true))).toEqual({ kind: "link", userId: "u" });
+    expect(linkDecision(null, { id: "u", identitySub: null }, account(false))).toEqual({ kind: "left_out", reason: "email_not_proven" });
+    expect(linkDecision(null, { id: "u", identitySub: "other" }, account(true))).toEqual({ kind: "left_out", reason: "email_linked_to_another_account" });
   });
 
   it("refuses what can never apply: no name, no admin, every admin linked elsewhere, a company already another organisation's", async () => {
