@@ -254,6 +254,7 @@
 /* Verify it's you (PL14) and not found (PL15) ----------------------------------------------------------------------------------- */
 .fb-pl-auth { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: #faf9f7; color: #1a1c19; }
 .fb-pl-auth-card { width: min(480px, 100%); background: #fff; border: 1px solid #ecebe6; border-radius: 28px; padding: 40px 36px; box-shadow: 0 30px 80px rgba(25, 35, 27, 0.1); }
+.fb-pl-auth-logo { margin-bottom: 20px; }
 .fb-pl-auth-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f1ecf8; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #7650b0; }
 .fb-pl-auth-prop { margin-top: 10px; font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: 0.06em; color: #8a5410; }
 .fb-pl-auth h1 { margin: 16px 0 10px; font-size: 36px; line-height: 1.05; font-weight: 700; letter-spacing: -0.035em; }

@@ -1518,7 +1518,7 @@ details.card ul {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--sidebar-bg);
+  background: var(--auth-primary, var(--sidebar-bg));
   padding: 24px;
 }
 
@@ -1531,7 +1531,7 @@ details.card ul {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
 }
 
-/* The Figbloom CRM logo (src/app/_shared/BrandLogo.tsx): the Figbloom HR icon, "Figbloom" and a lighter "CRM". Loaded on every page, including the sign-in side pages. */
+/* The Figbloom CRM logo (src/app/_shared/Logo.tsx): the Figbloom HR icon, "Figbloom" and a lighter "CRM". Loaded on every page, including the sign-in side pages. */
 .fb-logo {
   display: inline-flex;
   align-items: center;
@@ -1556,6 +1556,16 @@ details.card ul {
 
 :root[data-theme="dark"] .fb-logo--light {
   color: #a9cbe3;
+}
+
+/* FIG-1591: on the sign-in pages the symbol follows the colour this device remembers (--fb-symbol, set by authTheme.ts); the name stays neutral.
+   Without a remembered colour the variable is unset, and the symbol is the sky blue above, exactly as before. */
+.fb-logo--light .fb-logo__mark {
+  color: var(--fb-symbol, currentColor);
+}
+
+:root[data-theme="dark"] .fb-logo--light .fb-logo__mark {
+  color: var(--fb-symbol-dark, currentColor);
 }
 
 .auth-brand {
@@ -1621,8 +1631,8 @@ details.card ul {
   color: #fff;
   background:
     radial-gradient(900px 600px at 78% 22%, rgba(255, 148, 0, 0.2), transparent 60%),
-    radial-gradient(800px 700px at 8% 100%, rgba(90, 170, 225, 0.22), transparent 60%),
-    linear-gradient(160deg, #2a6385 0%, #1c4e6e 45%, #0f2c40 100%);
+    radial-gradient(800px 700px at 8% 100%, rgb(var(--auth-tint-rgb, 90 170 225) / 0.22), transparent 60%),
+    linear-gradient(160deg, var(--auth-g1, #2a6385) 0%, var(--auth-g2, #1c4e6e) 45%, var(--auth-g3, #0f2c40) 100%);
 }
 
 .lg-hero::before {
@@ -2176,7 +2186,7 @@ details.card ul {
   align-items: center;
   gap: 8px;
   background: #eef4f9;
-  color: #1c4e6e;
+  color: var(--auth-primary, #1c4e6e);
   font-size: 12px;
   font-weight: 600;
   padding: 6px 12px 6px 10px;
@@ -2260,7 +2270,7 @@ details.card ul {
   font-size: 14px;
   color: #14201a;
   outline: none;
-  caret-color: #1c4e6e;
+  caret-color: var(--auth-primary, #1c4e6e);
 }
 
 .lg-field input::placeholder {
@@ -2273,12 +2283,12 @@ details.card ul {
 
 .lg-field:focus-within {
   background: #fff;
-  border-color: #1c4e6e;
+  border-color: var(--auth-primary, #1c4e6e);
   box-shadow: 0 0 0 4px rgba(28, 78, 110, 0.12);
 }
 
 .lg-field:focus-within > svg {
-  stroke: #1c4e6e;
+  stroke: var(--auth-primary, #1c4e6e);
 }
 
 .lg-field .lg-eye,
@@ -2295,7 +2305,7 @@ details.card ul {
 }
 
 .lg-field .lg-eye:hover:not(:disabled) {
-  color: #1c4e6e;
+  color: var(--auth-primary, #1c4e6e);
 }
 
 .lg-field .lg-eye svg {
@@ -2319,7 +2329,7 @@ details.card ul {
   padding: 0;
   border: 0;
   border-radius: 99px;
-  background: #1c4e6e;
+  background: var(--auth-primary, #1c4e6e);
   color: #fff;
   font-family: inherit;
   font-weight: 700;
@@ -2438,7 +2448,7 @@ details.card ul {
 
 .lg-dev-chip,
 .lg-dev-chip:hover:not(:disabled) {
-  background: #1c4e6e;
+  background: var(--auth-primary, #1c4e6e);
   color: #fff;
   font-family: inherit;
   font-size: 11.5px;

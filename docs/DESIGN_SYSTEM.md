@@ -7,6 +7,7 @@ What is built, where it lives, and how every V1 screen is meant to use it. Issue
 | Rule | Enforced by |
 |---|---|
 | The frozen sign-in pages do not change, and never read the new tokens | `tests/uiGuards.test.ts` (hashes of the page files; no import of `@/ui`; only the organisation layout loads `ui.css`; every `ui.css` rule starts with one of our classes) and `e2e/frozen-auth.spec.ts` (pixel snapshots) |
+| The sign-in pages follow the member's chosen colour, with sky blue as the default, from the theme KEY only | `tests/authTheme.test.ts` (cookie read, write and default; WCAG AA for all ten themes; the stylesheet keeps the sky fallbacks), `tests/components/RememberAuthTheme.test.tsx`, `e2e/auth-theme.spec.ts` (axe per theme per page; change colour, sign out, check the tokens), `e2e/frozen-auth.spec.ts` (the default stays pixel-identical) |
 | No screen calls `fetch` | ESLint `no-restricted-globals` for `src/app` and `src/ui`; the older callers are listed in `.eslintrc.json` (`excludedFiles`) and `tests/uiGuards.test.ts` fails if the list grows or keeps a file that no longer needs it |
 | Every colour pair is readable (WCAG AA) | `tests/components/ui/themeEngine.test.ts`: every theme, every page colour, light and dark, plus 200 random member-chosen colours |
 | Hiding a link is not the security boundary | The sidebar is built from permissions (`src/ui/shell/navigation.ts`); every page and API route still checks its own permission |
@@ -71,3 +72,15 @@ Behaviour is built in: focus traps that return focus, Escape, arrow keys in menu
 ## Screens (M7 onwards)
 
 Screens live in `src/ui/screens/<area>/` and import from `@/ui`. A route's `page.tsx` stays a thin server component; the screen is a client component. `useMember()` gives it the organisation, the membership and the permission keys the organisation layout already resolved. Each area has its own stylesheet, imported by `ui.css`; every selector's first compound must carry a `.fb-` class (`tests/uiGuards.test.ts`). The older global stylesheet still styles bare `button`, `th`, `td`, `label`; a screen stylesheet re-asserts the look of anything those rules would touch.
+
+## Sign-in pages follow the member's colour (FIG-1591, P2-08)
+
+Before sign-in the app does not know who is there, and it must not look anyone up by email to guess (that would show which emails exist). So the device remembers one thing: the **theme key** (for example `OCEAN`) in a first-party cookie, `fb_theme`, for a year. It holds no name, email, organisation or id.
+
+- **Written** by `RememberAuthTheme` (`src/ui/theme/RememberAuthTheme.tsx`, in the organisation layout): whenever the look the signed-in app shows is one of the ten named themes (found by exact match of its sidebar, accent and highlight colours against `THEMES`), so picking a colour in Preferences, signing in and an organisation default all keep it current. It also sets `data-auth-theme` on `<html>` at once, so signing out is already in the right colour.
+- **Read** on the server by the root layout (`src/app/layout.tsx`), which sets `data-auth-theme` on `<html>` before the first paint (no flash). No cookie, an unknown value or Sky sets nothing: the approved sky blue.
+- **Painted** by one static stylesheet (`AUTH_THEME_CSS`, `src/ui/theme/authTheme.ts`), built from the same `THEMES` data the app uses, not a second theme system. It sets `--brand-green*`, `--auth-primary`, `--auth-g1..g3`, `--auth-tint-rgb` on `.auth-shell` and `.lg-page` only, and `--fb-symbol`/`--fb-symbol-dark` for the logo. Every use in `globals.css` has the old sky value as its fallback, so the default pages are pixel-identical.
+- **Logo:** the symbol takes the colour; the name stays neutral; the leaf stays orange (docs/BRAND.md).
+- **Own colours** a member typed in have no key. They are not stored, and those members see the default on the sign-in pages.
+- **Readable:** each theme's accent is moved only as far as white text on it, the accent on white and on the highlight all read at 4.5:1; the hero's gradient is darkened only if its 72% white copy would not read. Calculated for all ten themes in `tests/authTheme.test.ts`.
+- **Behaviour:** fields, validation and requests of the sign-in pages are untouched. A cookie that cannot be set (private browsing) simply leaves the default.

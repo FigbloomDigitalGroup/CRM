@@ -3,6 +3,7 @@
 import { AlertTriangle, ArrowRight, CheckCircle2, KeyRound, Lock, Mail, Shield } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Logo } from "@/app/_shared/Logo";
 import { describeError } from "@/ui/errors";
 import { platformCall } from "./api";
 
@@ -18,6 +19,9 @@ function Card({ title, body, children }: { title: string; body: ReactNode; child
   return (
     <div className="fb-pl-auth">
       <div className="fb-pl-auth-card">
+        <div className="fb-pl-auth-logo">
+          <Logo size={20} tone="light" />
+        </div>
         <div className="fb-pl-auth-pill">
           <Shield size={14} aria-hidden="true" />
           Platform console

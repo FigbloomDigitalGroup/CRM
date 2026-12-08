@@ -4,7 +4,7 @@ import { ChevronDown, LifeBuoy, LogOut, Menu as MenuIcon, Moon, Plus, Sun, User,
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { FigbloomMark } from "./Logo";
+import { Logo } from "./Logo";
 import { Avatar, Banner } from "../components/basics";
 import { Menu, Popover, type MenuItem } from "../components/overlays";
 import { useToast } from "../components/toast";
@@ -86,7 +86,7 @@ export interface IdentityInfo {
 function OrgTile({ identity, size }: { identity: IdentityInfo; size: number }) {
   return (
     <span className="fb-orgtile" style={{ width: size, height: size, borderRadius: size >= 44 ? 12 : 10 }} aria-hidden="true">
-      {identity.logoUrl ? <img src={identity.logoUrl} alt="" /> : <FigbloomMark height={Math.round(size * 0.62)} />}
+      {identity.logoUrl ? <img src={identity.logoUrl} alt="" /> : <Logo variant="mark" size={(size * 0.62) / 1.38} tone="dark" />}
     </span>
   );
 }
