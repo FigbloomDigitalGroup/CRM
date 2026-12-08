@@ -28,8 +28,8 @@ The approved Figbloom CRM logo, how to use it, and what not to do. Chosen by Giv
 | `figbloom-mark-currentcolor.svg` | The symbol alone, inline, themable the same way. |
 | `figbloom-mark-dark.svg` | The symbol alone on dark and Sky blue surfaces. |
 | `figbloom-mark-mono.svg` / `.png` | The symbol alone, one colour. |
-| `favicon.ico` | Browser tab icon: 16, 32 and 48 px in one file. |
-| `favicon-32.png`, `favicon-192.png`, `favicon-512.png` | PNG tab and shortcut icons. |
+| `favicon.ico` | Browser tab icon: 16, 32 and 48 px in one file. The bare mark (white ring and smile, orange leaf) on a transparent background, like the Figbloom HR tab icon. |
+| `favicon-32.png`, `favicon-192.png`, `favicon-512.png` | The same transparent tab icon as PNG. `src/app/icon.png` (served by Next.js as the tab icon for every page) is the same picture as `favicon-512.png`. |
 | `og-image.png` | 1200 x 630 social preview (link cards). Logo only. |
 | `../icons/apple-touch-icon.png` | iPhone and iPad home screen (180 px). |
 | `../icons/icon-192.png`, `icon-512.png` | Install icons ("any" purpose) named in the web app manifest. |
@@ -42,7 +42,8 @@ The old `public/figbloom-logo.jpg` (the Figbloom Digital Group badge) and the fi
 ## Size and clear space
 
 * **Minimum size:** full logo, 20 px tall (24 px is the usual top-bar and sidebar size). Symbol alone, 16 px tall. Below 24 px use the full logo only if the name must be readable; otherwise use the symbol.
-* **Favicon:** 16 px is the smallest. The tab icon draws the mark larger inside its disc so the ring and leaf stay clear at that size.
+* **Favicon:** 16 px is the smallest. The tab icon is the bare mark on a transparent background, 14 px tall in a 16 px icon (87.5%, the same size as the g in the Figbloom HR icon), so the ring and leaf stay clear. It is white, so it shows on a dark browser tab bar; on a light one it would be hard to see (see `docs/GAPS.md` G-05). The install and home-screen icons in `public/icons/` keep the sky disc: they need a background.
+* **Page title:** the browser tab title is `Figbloom CRM` (`SITE_TITLE` in `src/app/layout.tsx`). A page may set its own title.
 * **Clear space:** keep at least 25% of the logo's height free on every side (about half the ring's width). No text, edge or picture inside that space.
 * **Never stretch.** Scale both sides together. Keep the proportions of the SVG's `viewBox`.
 

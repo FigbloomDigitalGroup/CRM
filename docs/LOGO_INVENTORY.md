@@ -57,6 +57,6 @@ Given chose the final logo in chat on 3 and 4 Dec 2026 (recorded in a comment on
 | Global error page | `src/app/global-error.tsx` | `Logo` with an inline colour (no stylesheet there) |
 | System emails (reset, invite, security, notifications) | `src/auth/email.ts` through `src/lib/brandMarkup.ts` | The PNG, linked on this deployment's address (new) |
 | Quote and invoice documents | `src/lib/documentShell.ts` | **Deliberately no Figbloom logo** (multi-tenant: the organisation's own logo or name only; Given, 8 Dec 2026) |
-| Favicon, home-screen icon, link preview | `src/app/layout.tsx` metadata | `public/brand/` through `brandAssets.ts` |
+| Favicon (tab icon), home-screen icon, link preview | `src/app/layout.tsx` metadata, and `src/app/icon.png` for the tab icon | `public/brand/` through `brandAssets.ts`. The tab icon is the bare transparent mark (changed 8 Dec 2026); the home-screen icon keeps its disc |
 | Install manifest, Apple touch icon | `pwaService.ts`, `src/app/o/[orgSlug]/layout.tsx` | `brandAssets.ts` |
 | Service worker | `public/sw.js` | `/brand/figbloom-logo.svg`, `/icons/*`; cache renamed `figbloom-static-v3` so installed copies refresh |

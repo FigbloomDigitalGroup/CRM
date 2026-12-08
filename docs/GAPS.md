@@ -28,6 +28,13 @@ Things that are knowingly left as they are, with why and what would close them. 
 
 These could not be run from the cloud session and block moving FIG-1589, FIG-1590 and FIG-1591 to Done: the work committed; typecheck; lint; the full suite; `npm run build`; `npm run check:bundle-budget`; `frozenAuthSource`; the Playwright snapshots (Linux and Windows); `e2e/auth-theme.spec.ts`; and a check of the install icon and favicon on a phone.
 
+### G-05 The white tab icon is hard to see on a light browser tab bar
+
+- **Where:** `public/brand/favicon*.png`, `favicon.ico`, `src/app/icon.png` (the browser tab icon, `docs/BRAND.md`).
+- **The concern:** on 8 Dec 2026 Given asked for the bare white g with the orange leaf on a transparent background, like the Figbloom HR tab icon. White shows well on a dark tab bar, which is what Given uses, but on a light browser theme (and in light search-result lists) the white ring has little contrast and only the orange leaf stands out.
+- **What would close it:** serve a sky-blue (`#336182`) version of the same mark to light browsers with `media="(prefers-color-scheme: light)"` icon links (Next.js `icons` accepts `media`), keeping the white one for dark. No change to the shape or size. Or accept it as is.
+- **Owner:** Given.
+
 ## Closed
 
 _None yet._

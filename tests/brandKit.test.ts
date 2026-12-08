@@ -134,6 +134,30 @@ describe("every logo or icon file the app points to exists (FIG-1589)", () => {
     expect(existsSync(join(ROOT, "src/app/icon.png"))).toBe(true);
   });
 
+  it("the tab icon is the bare mark on a transparent background, the same picture in the kit, the .ico and Next's app icon, and the page title is Figbloom CRM", () => {
+    // PNG colour type 6 (RGBA) or a palette (type 3) with a tRNS chunk: both carry transparency.
+    const hasAlpha = (file: string) => {
+      const png = readFileSync(join(ROOT, file));
+      return png[25] === 6 || (png[25] === 3 && png.includes(Buffer.from("tRNS")));
+    };
+    for (const f of ["public/brand/favicon-32.png", "public/brand/favicon-192.png", "public/brand/favicon-512.png", "src/app/icon.png"]) expect(hasAlpha(f), `${f} must be transparent`).toBe(true);
+    // The same picture: compare the image chunks only, so a metadata block added by a signing or optimising tool does not matter.
+    const pixels = (file: string) => {
+      const png = readFileSync(join(ROOT, file));
+      const parts: Buffer[] = [];
+      for (let at = 8; at + 8 <= png.length; ) {
+        const length = png.readUInt32BE(at);
+        const type = png.toString("ascii", at + 4, at + 8);
+        if (["IHDR", "PLTE", "tRNS", "IDAT"].includes(type)) parts.push(png.subarray(at + 4, at + 8 + length));
+        at += 12 + length;
+      }
+      return Buffer.concat(parts);
+    };
+    expect(pixels("src/app/icon.png").equals(pixels("public/brand/favicon-512.png"))).toBe(true);
+    expect(read("src/app/layout.tsx")).toContain('const SITE_TITLE = "Figbloom CRM";');
+    expect(read("src/app/layout.tsx")).not.toContain("CRM | Figbloom");
+  });
+
   it("the service worker's saved files and its notification icons", () => {
     const sw = read("public/sw.js");
     const urls = new Set([...sw.matchAll(/"(\/(?:icons|brand)\/[^"]+)"/g)].map((m) => m[1]));

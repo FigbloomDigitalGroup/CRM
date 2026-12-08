@@ -95,44 +95,26 @@ save_png(render(f"{BRAND}/figbloom-logo-mono.svg", width=1200), f"{BRAND}/figblo
 save_png(render(f"{BRAND}/figbloom-mark.svg", height=512), f"{BRAND}/figbloom-mark.png", 64)
 save_png(render(f"{BRAND}/figbloom-mark-mono.svg", height=512), f"{BRAND}/figbloom-mark-mono.png", 16)
 
-# Favicon family: the app icon (sky disc, white mark, orange leaf). Re-rendered at each size from the SVG so small sizes stay crisp.
-def disc_icon(size, pad_frac=0.0, full_bleed=False, mark_h=0.62, yshift=0.0):
-    """Sky disc (or full square for maskable) with the white mark centred."""
+# Favicon family (the browser tab icon): the bare mark, white ring and smile with the orange leaf, on a TRANSPARENT background, like the tab icon of
+# Figbloom HR. The mark is 14 px tall in a 16 px icon (87.5%), the same size as the g in the HR icon, so it reads as large as that one at tab size.
+# Re-rendered at each size from the SVG so small sizes stay crisp. The install and home-screen icons (public/icons) keep their sky disc: they need a background.
+TAB_MARK_FRAC = 14 / 16
+def tab_icon(size):
+    """The white mark with the orange leaf, centred on a transparent square."""
     S = size * 4  # supersample
     base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(base)
-    sky = tuple(int(SKY[i:i+2], 16) for i in (1, 3, 5)) + (255,)
-    if full_bleed:
-        d.rectangle([0, 0, S, S], fill=sky)
-    else:
-        d.ellipse([0, 0, S - 1, S - 1], fill=sky)
-    m = render(f"{BRAND}/figbloom-mark-dark.svg", height=int(S * mark_h))
-    base.alpha_composite(m, ((S - m.width) // 2, int((S - m.height) / 2 + S * yshift)))
+    m = render(f"{BRAND}/figbloom-mark-dark.svg", height=round(S * TAB_MARK_FRAC))
+    base.alpha_composite(m, ((S - m.width) // 2, (S - m.height) // 2))
     return base.resize((size, size), Image.Resampling.LANCZOS)
 
-# Use the exact same composition as the approved app icon: measure it from the shipped icon-512.
-ref = Image.open(f"{SRC}/public/icons/icon-512.png").convert("RGBA")
-# bounding box of the white/orange mark inside the disc, to copy its scale and offset
-px = ref.load()
-xs, ys = [], []
-for y in range(512):
-    for x in range(512):
-        r, g, b, a = px[x, y]
-        if a > 200 and (r > 200 or (r > 200 and g > 100 and b < 60)):
-            xs.append(x); ys.append(y)
-MARK_FRAC = (max(ys) - min(ys) + 1) / 512
-CENTER_Y = (max(ys) + min(ys)) / 2 / 512 - 0.5
-print("app icon mark height fraction", round(MARK_FRAC, 3), "centre offset", round(CENTER_Y, 3))
-for size in (16, 32, 48, 192, 512):
-    # Small sizes (tab icons) get the same drawing larger inside the disc, so the ring and leaf stay readable.
-    im = disc_icon(size, mark_h=0.78, yshift=0.0) if size <= 48 else disc_icon(size, mark_h=MARK_FRAC, yshift=CENTER_Y)
-    if size in (32, 192, 512):
-        save_png(im, f"{BRAND}/favicon-{size}.png", 32 if size > 32 else None)
-    if size in (16, 32, 48):
-        im.save(f"/tmp/fb_fav_{size}.png")
-ico_imgs = [Image.open(f"/tmp/fb_fav_{s}.png") for s in (16, 32, 48)]
-ico_imgs[2].save(f"{BRAND}/favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48)], append_images=[])
+tab = {size: tab_icon(size) for size in (16, 32, 48, 192, 512)}
+save_png(tab[32], f"{BRAND}/favicon-32.png", None)
+save_png(tab[192], f"{BRAND}/favicon-192.png", 32)
+save_png(tab[512], f"{BRAND}/favicon-512.png", 32)
+# Next.js serves src/app/icon.png as the tab icon for every page: the same picture.
+save_png(tab[512], f"{SRC}/src/app/icon.png", 32)
+# One real image per size inside the .ico (16, 32, 48), not one picture shrunk.
+tab[48].save(f"{BRAND}/favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48)], append_images=[tab[32], tab[16]])
 
 # Open Graph image 1200x630: sky gradient, white lockup with the orange leaf, centred. Logo only; no invented words.
 W, H = 1200, 630

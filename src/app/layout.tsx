@@ -22,7 +22,7 @@ const logoFont = localFont({
   display: "swap",
 });
 
-const SITE_TITLE = "CRM | Figbloom";
+const SITE_TITLE = "Figbloom CRM";
 const SITE_DESCRIPTION = "FigBloom Digital Group's internal CRM";
 
 // FIG-1590: the favicon, the home-screen icon and the link preview all come from the logo kit (`public/brand/`, docs/BRAND.md), named once in `brandAssets.ts`.
