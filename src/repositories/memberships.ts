@@ -62,6 +62,8 @@ export async function removeMembership(
       removedByMembershipId: actorMembershipId ?? null,
       inviteTokenHash: null,
       inviteTokenExpiresAt: null,
+      adminFromCompany: false,
+      roleBeforeCompanyAdminId: null,
     },
   });
 }
@@ -236,6 +238,8 @@ export async function upsertPendingInvite(input: {
     deactivatedByMembershipId: null,
     removedAt: null,
     removedByMembershipId: null,
+    adminFromCompany: false,
+    roleBeforeCompanyAdminId: null,
   };
   return adminDb.membership.upsert({
     where: {

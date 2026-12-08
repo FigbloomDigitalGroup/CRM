@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   } catch {
     return answer(400, "VALIDATION_FAILED", "Not JSON.");
   }
-  const type = request.headers.get("x-figbloom-event") ?? (body as { event?: { type?: unknown } } | null)?.event?.type;
+  const type = request.headers.get("x-figbloom-event")?.trim() || (body as { event?: { type?: unknown } } | null)?.event?.type;
   if (type === MEMBER_CHANGED) {
     try {
       if (await deliveryApplied(deliveryId)) return NextResponse.json({ ok: true, result: "repeated" });

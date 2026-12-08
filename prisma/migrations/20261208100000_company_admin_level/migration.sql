@@ -6,6 +6,7 @@
 -- column.
 ALTER TABLE "memberships" ADD COLUMN IF NOT EXISTS "admin_from_company" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "memberships" ADD COLUMN IF NOT EXISTS "role_before_company_admin_id" TEXT;
+ALTER TABLE "memberships" ADD COLUMN IF NOT EXISTS "company_admin_at" TIMESTAMPTZ;
 DO $$ BEGIN
   ALTER TABLE "memberships" ADD CONSTRAINT "memberships_role_before_company_admin_id_fkey"
     FOREIGN KEY ("role_before_company_admin_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
