@@ -140,9 +140,19 @@ describe("the switches", () => {
 });
 
 describe("what is reported", () => {
-  it("active only with an ACTIVE membership and account; admin means Management; no sub, nothing", () => {
+  it("active only with an ACTIVE membership and account; admin means CRM-granted Management; no sub, nothing", () => {
     const user = { identitySub: "s", status: "ACTIVE" };
     expect(memberReport({ user, membership: { status: "ACTIVE", roleKey: "MANAGEMENT" } })).toEqual({ sub: "s", status: "active", is_admin: true });
+    expect(memberReport({ user, membership: { status: "ACTIVE", roleKey: "MANAGEMENT", adminFromCompany: false } })).toEqual({
+      sub: "s",
+      status: "active",
+      is_admin: true,
+    });
+    expect(memberReport({ user, membership: { status: "ACTIVE", roleKey: "MANAGEMENT", adminFromCompany: true } })).toEqual({
+      sub: "s",
+      status: "active",
+      is_admin: false,
+    });
     expect(memberReport({ user, membership: { status: "ACTIVE", roleKey: "SALES" } })).toEqual({ sub: "s", status: "active", is_admin: false });
     for (const status of ["PENDING", "INACTIVE", "REMOVED"]) {
       expect(memberReport({ user, membership: { status, roleKey: "MANAGEMENT" } })).toEqual({ sub: "s", status: "removed", is_admin: false });
@@ -507,7 +517,8 @@ describe("platform.module.enabled: setting the organisation up", () => {
     expect(r.added).toEqual([owner, other]); // the owner first
     expect(notify).toHaveBeenCalledTimes(2);
     expect(platform.linkTenant).toHaveBeenCalledWith(tenantId, { local_tenant_id: org.id, local_slug: org.slug });
-    expect(platform.putMember).toHaveBeenCalledWith(org.id, { sub: ownerSub, status: "active", is_admin: true });
+    // Switch-on Owner/Admin gets Management from the company level (adminFromCompany: true), so CRM reports is_admin: false.
+    expect(platform.putMember).toHaveBeenCalledWith(org.id, { sub: ownerSub, status: "active", is_admin: false });
     const audit = await adminDb.auditEvent.findFirst({ where: { organizationId: org.id, action: "organization.set_up_from_figbloom" } });
     expect(audit?.metadata).toMatchObject({ via: "figbloom-platform", source: "console" });
   });
@@ -734,7 +745,7 @@ describe("POST /api/platform/events", () => {
     expect(await again.json()).toMatchObject({ result: "repeated" });
     log.mockRestore();
 
-    const other = JSON.stringify({ event: { type: "platform.member.changed" } });
+    const other = JSON.stringify({ event: { type: "platform.tenant.profile_changed" } });
     expect(await (await post(other, { ...sign(other), "x-figbloom-delivery": randomUUID() })).json()).toMatchObject({ result: "ignored" });
 
     const refused = JSON.stringify(event({ admins: [] }));

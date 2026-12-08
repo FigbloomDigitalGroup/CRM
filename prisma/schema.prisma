@@ -242,8 +242,9 @@ model Role {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  memberships     Membership[]
-  rolePermissions RolePermission[]
+  memberships                   Membership[]
+  membershipsBeforeCompanyAdmin Membership[]     @relation("RoleBeforeCompanyAdmin")
+  rolePermissions               RolePermission[]
 
   @@map("roles")
 }
@@ -320,12 +321,19 @@ model Membership {
   avatarFileId              String?          @map("avatar_file_id")
   avatarCrop                Json?            @map("avatar_crop")
   avatarUpdatedAt           DateTime?        @map("avatar_updated_at")
+  /// Management given by the company level (platform.member.changed is_admin, or a switch-on as an Owner or Admin),
+  /// and the role it replaced: is_admin:false undoes only that. A role change inside CRM clears both.
+  /// `companyAdminAt` records the latest processed `platform.member.changed` `occurred_at` to ignore stale/out-of-order events.
+  adminFromCompany          Boolean          @default(false) @map("admin_from_company")
+  roleBeforeCompanyAdminId  String?          @map("role_before_company_admin_id")
+  companyAdminAt            DateTime?        @map("company_admin_at")
   createdAt                 DateTime         @default(now()) @map("created_at")
   updatedAt                 DateTime         @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                   User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role                   Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  roleBeforeCompanyAdmin Role?        @relation("RoleBeforeCompanyAdmin", fields: [roleBeforeCompanyAdminId], references: [id], onDelete: SetNull)
 
   ownedCompanies           Company[]                   @relation("CompanyOwner")
   createdCompanies         Company[]                   @relation("CompanyCreatedBy")

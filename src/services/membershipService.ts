@@ -230,6 +230,9 @@ export async function changeMemberRole(
   roleKey: string,
 ) {
   requirePermission(ctx, ASSIGN_ROLE);
+  if (ctx.membershipId === membershipId) {
+    throw new ValidationError("You cannot change your own role.");
+  }
 
   const membership = await findMembershipById(ctx.organizationId, membershipId);
   if (!membership) {

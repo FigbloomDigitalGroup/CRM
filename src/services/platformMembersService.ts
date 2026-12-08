@@ -21,7 +21,8 @@ import { backoffMs, isLinkedToPlatform, ORGANIZATION, platformLinkEnabled, TENAN
  *   people reported when it is linked.
  * - "active" means they can work in the organisation today: an ACTIVE membership and an ACTIVE account. Anything else
  *   (invited and not yet accepted, deactivated, removed, account inactive or gone) is "removed". An admin is a
- *   Management member (CRM's organisation admin).
+ *   Management member granted inside CRM (`adminFromCompany: false`); Management inherited only from the company
+ *   Admin level (`adminFromCompany: true`) reports `is_admin: false` so it isn't recorded as a CRM product admin.
  *
  * Platform tables and memberships across organisations: the schema owner's client (adminDb), like platformLinkService.
  */
@@ -51,7 +52,7 @@ export function parseMemberKey(key: string): { organizationId: string; userId: s
 
 export interface MemberFacts {
   user: { identitySub: string | null; status: string } | null;
-  membership: { status: string; roleKey: string } | null;
+  membership: { status: string; roleKey: string; adminFromCompany?: boolean } | null;
 }
 
 /**
@@ -63,7 +64,11 @@ export function memberReport(facts: MemberFacts, fallbackSub: string | null = nu
   if (!sub) return null;
   const { user, membership } = facts;
   const active = !!user && !!membership && membership.status === "ACTIVE" && user.status === "ACTIVE";
-  return { sub, status: active ? "active" : "removed", is_admin: active && membership!.roleKey === ADMIN_ROLE_KEY };
+  return {
+    sub,
+    status: active ? "active" : "removed",
+    is_admin: active && membership!.roleKey === ADMIN_ROLE_KEY && !membership!.adminFromCompany,
+  };
 }
 
 /** The facts memberReport needs, read now. */
@@ -73,12 +78,15 @@ export async function memberFacts(organizationId: string, userId: string): Promi
     select: {
       identitySub: true,
       status: true,
-      memberships: { where: { organizationId }, select: { status: true, role: { select: { key: true } } } },
+      memberships: { where: { organizationId }, select: { status: true, adminFromCompany: true, role: { select: { key: true } } } },
     },
   });
   if (!user) return { user: null, membership: null };
   const m = user.memberships[0];
-  return { user: { identitySub: user.identitySub, status: user.status }, membership: m ? { status: m.status, roleKey: m.role.key } : null };
+  return {
+    user: { identitySub: user.identitySub, status: user.status },
+    membership: m ? { status: m.status, roleKey: m.role.key, adminFromCompany: m.adminFromCompany } : null,
+  };
 }
 
 /**
@@ -331,6 +339,7 @@ export async function planMembersBackfill(organizationIds?: string[]): Promise<B
       organizationId: true,
       userId: true,
       status: true,
+      adminFromCompany: true,
       role: { select: { key: true } },
       user: { select: { email: true, identitySub: true, status: true } },
     },
@@ -348,7 +357,7 @@ export async function planMembersBackfill(organizationIds?: string[]): Promise<B
         email: m.user.email,
         report: memberReport({
           user: { identitySub: m.user.identitySub, status: m.user.status },
-          membership: { status: m.status, roleKey: m.role.key },
+          membership: { status: m.status, roleKey: m.role.key, adminFromCompany: m.adminFromCompany },
         }),
       })),
   }));

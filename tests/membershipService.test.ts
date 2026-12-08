@@ -234,23 +234,41 @@ describe("membershipService.changeMemberRole", () => {
     ).rejects.toThrow(ForbiddenError);
   });
 
-  it("refuses to change the last active Management member away from Management", async () => {
+  it("refuses to change your own role even when another active Management member exists", async () => {
     const org = await createTestOrganization();
-    const managementCtx = await createTestContext(org.id, "MANAGEMENT");
+    const managementCtx = await createTestContext(org.id, "MANAGEMENT", "mgmt-self");
+    await createTestMembership(org.id, "MANAGEMENT", "mgmt-peer");
 
     await expect(
       membershipService.changeMemberRole(managementCtx, managementCtx.membershipId, "SALES"),
-    ).rejects.toThrow(ValidationError);
+    ).rejects.toThrow(/cannot change your own role/i);
+    await expect(
+      membershipService.changeMemberRole(managementCtx, managementCtx.membershipId, "MANAGEMENT"),
+    ).rejects.toThrow(/cannot change your own role/i);
+  });
+
+  it("refuses to change the last active Management member away from Management", async () => {
+    const org = await createTestOrganization();
+    const actorCtx = await createTestContext(org.id, "MANAGEMENT", "mgmt-actor");
+    const { membership: lastMgmt } = await createTestMembership(org.id, "MANAGEMENT", "mgmt-last");
+    await adminDb.membership.update({
+      where: { id: actorCtx.membershipId },
+      data: { status: "INACTIVE" },
+    });
+
+    await expect(
+      membershipService.changeMemberRole(actorCtx, lastMgmt.id, "SALES"),
+    ).rejects.toThrow(/last active Management/i);
   });
 
   it("allows changing one Management member away when a second active Management member exists", async () => {
     const org = await createTestOrganization();
     const managementCtx = await createTestContext(org.id, "MANAGEMENT", "mgmt-one");
-    await createTestMembership(org.id, "MANAGEMENT", "mgmt-two");
+    const { membership: secondMgmt } = await createTestMembership(org.id, "MANAGEMENT", "mgmt-two");
 
     const updated = await membershipService.changeMemberRole(
       managementCtx,
-      managementCtx.membershipId,
+      secondMgmt.id,
       "SALES",
     );
     const fresh = await adminDb.membership.findUniqueOrThrow({

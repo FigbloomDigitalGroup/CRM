@@ -26,7 +26,9 @@ import { ADMIN_ROLE_KEY, reportOrganizationMembers, userMembershipsChanged } fro
  *    account just now (linkDecision); otherwise that admin is left out (logged, and listed in the answer's leftOut).
  *    The email is queued in the same transaction as the membership (platform_sync_queue, kind "added_email"), so a
  *    failure before it goes is made up by the retry or `npm run platform:sync` (sendAddedEmails).
- *    Someone who already has a membership in the organisation (any status) keeps it as it is.
+ *    Someone who already has a membership in the organisation (any status) keeps it as it is. An admin the platform
+ *    names as the company's Owner or Admin (role owner/admin) is marked as made admin by the company level
+ *    (admin_from_company), so platform.member.changed with is_admin:false can take it back (platformMemberChangedService.ts).
  * 4. Organisation details from the profile fill only what is empty (display name, phone, address); nothing an
  *    organisation already set is overwritten, and its name and address (slug) in CRM are never changed here. A new
  *    organisation also takes the profile's currency.
@@ -297,7 +299,7 @@ export async function deliveryApplied(deliveryId: string): Promise<boolean> {
   return (await adminDb.platformDelivery.count({ where: { deliveryId } })) > 0;
 }
 
-async function recordDelivery(deliveryId: string): Promise<void> {
+export async function recordDelivery(deliveryId: string): Promise<void> {
   try {
     await adminDb.platformDelivery.create({ data: { deliveryId } });
   } catch (err) {
@@ -505,7 +507,16 @@ export async function setUpFromPlatform(deliveryId: string, e: ModuleEnabled, de
       if ("leftOut" in user) return user;
       const member = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: user.id } }, select: { id: true } });
       if (member) return { leftOut: "already_in_organisation" as const };
-      await tx.membership.create({ data: { organizationId: orgId, userId: user.id, roleId: role.id, status: "ACTIVE", joinedAt: new Date() } });
+      await tx.membership.create({
+        data: {
+          organizationId: orgId,
+          userId: user.id,
+          roleId: role.id,
+          status: "ACTIVE",
+          joinedAt: new Date(),
+          adminFromCompany: admin.role === "owner" || admin.role === "admin",
+        },
+      });
       // the "You've been added" email, owed from the moment they are in (same transaction): sent below, and by a
       // retry or `npm run platform:sync` if anything fails before it goes
       await tx.platformSyncQueue.create({
