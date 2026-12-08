@@ -230,6 +230,8 @@ export async function changeMemberRole(
   roleKey: string,
 ) {
   requirePermission(ctx, ASSIGN_ROLE);
+  // Needed: a role change inside CRM makes the role CRM's own (clears adminFromCompany), so without this a company-made
+  // admin could re-assign Management to themselves and keep it after the company level takes it away.
   if (ctx.membershipId === membershipId) {
     throw new ValidationError("You cannot change your own role.");
   }

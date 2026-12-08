@@ -323,10 +323,12 @@ model Membership {
   avatarUpdatedAt           DateTime?        @map("avatar_updated_at")
   /// Management given by the company level (platform.member.changed is_admin, or a switch-on as an Owner or Admin),
   /// and the role it replaced: is_admin:false undoes only that. A role change inside CRM clears both.
-  /// `companyAdminAt` records the latest processed `platform.member.changed` `occurred_at` to ignore stale/out-of-order events.
+  /// `companyAdminAt` (with `companyAdminDeliveryId`) records the latest processed `platform.member.changed` `occurred_at` to ignore stale/out-of-order events.
   adminFromCompany          Boolean          @default(false) @map("admin_from_company")
   roleBeforeCompanyAdminId  String?          @map("role_before_company_admin_id")
   companyAdminAt            DateTime?        @map("company_admin_at")
+  /// Delivery id of that latest event: breaks ties between different events with the same `occurred_at`.
+  companyAdminDeliveryId    String?          @map("company_admin_delivery_id")
   createdAt                 DateTime         @default(now()) @map("created_at")
   updatedAt                 DateTime         @updatedAt @map("updated_at")
 
