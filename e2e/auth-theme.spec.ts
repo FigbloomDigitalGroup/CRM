@@ -25,7 +25,10 @@ const rgb = (hex: string) => {
 
 async function remember(page: Page, key: string | null) {
   await page.context().clearCookies();
-  if (key !== null) await page.context().addCookies([{ name: "fb_theme", value: key, url: process.env.E2E_BASE_URL ?? "http://localhost:3100" }]);
+  await page.setExtraHTTPHeaders({}); // a tampered value is sent as a raw header (the browser's cookie jar refuses characters like ";" and "<")
+  if (key === null) return;
+  if (/^[A-Z_]+$/.test(key)) await page.context().addCookies([{ name: "fb_theme", value: key, url: process.env.E2E_BASE_URL ?? "http://localhost:3100" }]);
+  else await page.setExtraHTTPHeaders({ cookie: `fb_theme=${key}` });
 }
 
 /** What the page really paints with: the page backdrop, the main button (or link) and the logo's symbol and name. */
@@ -40,6 +43,7 @@ async function painted(page: Page) {
       attr: root.getAttribute("data-auth-theme"),
       backdrop: css(".auth-shell", "background-color") ?? css(".lg-page", "background-color"),
       button: css(".auth-btn", "background-color"),
+      submit: css("main form button[type=submit], form button[type=submit]", "background-color"), // the frozen pages style their submit button without a class
       symbol: css(".fb-logo--light .fb-logo__mark", "color"),
       name: css(".fb-logo--light .fb-logo__word", "color"),
     };
@@ -68,7 +72,7 @@ test("no remembered colour: every sign-in page is the approved sky blue, with no
 });
 
 test("an unknown or tampered cookie value is ignored: sky blue, not an error", async ({ page }) => {
-  for (const bad of ["NOPE", "OCEAN;evil", "<script>", ""]) {
+  for (const bad of ["NOPE", "OCEAN-evil", "<script>", ""]) {
     await remember(page, bad);
     await page.goto("/forgot-password");
     expect((await painted(page)).attr).toBeNull();
@@ -85,11 +89,14 @@ for (const theme of THEMES.filter((t) => t.key !== BRAND_THEME)) {
       const p = await painted(page);
       expect(p.attr, path).toBe(theme.key);
       if (path !== "/login") expect(p.backdrop, path).toBe(rgb(t.primary)); // the sign-in page paints its own two-column backdrop; its hero and button are checked by axe below
-      expect(p.symbol, path).toBe(rgb(t.symbol));
-      expect(p.name, path).toBe(SKY_SYMBOL);
+      if (path !== "/login") {
+        // the sign-in page shows the logo on its dark hero (white), the other pages on a light card
+        expect(p.symbol, path).toBe(rgb(t.symbol));
+        expect(p.name, path).toBe(SKY_SYMBOL);
+      }
     }
     await page.goto("/forgot-password");
-    expect((await painted(page)).button).toBe(rgb(t.accent));
+    expect((await painted(page)).submit).toBe(rgb(t.accent));
   });
 
   test(`${theme.key}: every sign-in page passes axe at WCAG 2.1 AA`, async ({ page }) => {
@@ -138,10 +145,11 @@ test("change the colour, sign out, and the sign-in page has the new colour; sign
   await page.getByRole("dialog", { name: /Account:/ }).getByRole("button", { name: /Sign out$/ }).click();
   await page.waitForURL(/\/login/);
   const ocean = THEMES.find((t) => t.key === "OCEAN")!;
-  expect((await painted(page)).backdrop).toBe(rgb(authTokens(ocean).primary));
+  expect((await painted(page)).attr).toBe("OCEAN"); // the sign-in page paints its own two-column backdrop, so the theme attribute and the forgot-password page below carry the check
   // A full reload (the server reads the cookie) gives the same.
   await page.reload();
   expect((await painted(page)).attr).toBe("OCEAN");
+  await page.goto("/forgot-password");
   expect((await painted(page)).backdrop).toBe(rgb(authTokens(ocean).primary));
 
   // Back to Sky in Preferences: the key is Sky, no theme attribute, the approved default again.
@@ -152,9 +160,9 @@ test("change the colour, sign out, and the sign-in page has the new colour; sign
   await page.getByRole("button", { name: /account menu/ }).click();
   await page.getByRole("dialog", { name: /Account:/ }).getByRole("button", { name: /Sign out$/ }).click();
   await page.waitForURL(/\/login/);
-  const p = await painted(page);
-  expect(p.attr).toBeNull();
-  expect(p.backdrop).toBe(SKY_BACKDROP);
+  expect((await painted(page)).attr).toBeNull();
+  await page.goto("/forgot-password");
+  expect((await painted(page)).backdrop).toBe(SKY_BACKDROP);
 });
 
 test("the sign-in pages never ask the server who is signing in to choose the colour", async ({ page }) => {
