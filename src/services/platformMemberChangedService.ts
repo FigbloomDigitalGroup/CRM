@@ -28,7 +28,7 @@ export interface MemberChangedEvent {
   sub: string;
   status: string;
   isAdmin: boolean;
-  occurredAt: Date | null;
+  occurredAt: Date;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,6 +52,9 @@ export function parseMemberChanged(body: unknown): MemberChangedEvent {
   const data = (event.data ?? {}) as Record<string, unknown>;
   const sub = str(data.user_sub);
   if (!sub) throw new EventRejectedError("user_sub is missing.");
+  const occurredAt = parseOccurredAt(event.occurred_at);
+  // Required: without it a late, older event could undo a newer one.
+  if (!occurredAt) throw new EventRejectedError("occurred_at is missing or not an ISO timestamp.");
   const role = str(data.role);
   let isAdmin: boolean;
   if (typeof data.is_admin === "boolean") {
@@ -65,7 +68,7 @@ export function parseMemberChanged(body: unknown): MemberChangedEvent {
   } else {
     throw new EventRejectedError("is_admin is missing.");
   }
-  return { tenantId, sub, status: str(data.status) ?? "active", isAdmin, occurredAt: parseOccurredAt(event.occurred_at) };
+  return { tenantId, sub, status: str(data.status) ?? "active", isAdmin, occurredAt };
 }
 
 export type MemberChangedResult =
@@ -77,14 +80,21 @@ export type MemberChangedResult =
   | "kept_last_admin"
   | "unchanged";
 
-export async function applyMemberChanged(e: MemberChangedEvent): Promise<{ result: MemberChangedResult; organizationId?: string }> {
+/** Order of two events for one membership: occurred_at, then delivery id for the same instant (a repeat is never newer). */
+export function isNewer(at: Date, deliveryId: string, prevAt: Date | null, prevDeliveryId: string | null): boolean {
+  if (!prevAt) return true;
+  if (at.getTime() !== prevAt.getTime()) return at.getTime() > prevAt.getTime();
+  return prevDeliveryId === null ? true : deliveryId > prevDeliveryId;
+}
+
+export async function applyMemberChanged(e: MemberChangedEvent, deliveryId: string): Promise<{ result: MemberChangedResult; organizationId?: string }> {
   const organizationId = await organizationForTenant(e.tenantId);
   if (!organizationId) return { result: "no_organization" };
   const user = await adminDb.user.findUnique({ where: { identitySub: e.sub }, select: { id: true } });
   if (!user) return { result: "not_in_organization", organizationId };
   const wantAdmin = e.isAdmin && e.status === "active";
   const at = e.occurredAt;
-  const stamp = at ? { companyAdminAt: at } : {};
+  const stamp = { companyAdminAt: at, companyAdminDeliveryId: deliveryId };
 
   const outcome = await adminDb.$transaction(async (tx) => {
     // one change at a time per organisation, so two demotions can't both pass the last-admin check
@@ -98,18 +108,24 @@ export async function applyMemberChanged(e: MemberChangedEvent): Promise<{ resul
         adminFromCompany: true,
         roleBeforeCompanyAdminId: true,
         companyAdminAt: true,
+        companyAdminDeliveryId: true,
         role: { select: { key: true } },
       },
     });
     if (!m || m.status === "REMOVED") return { result: "not_in_organization" as const };
-    if (at && m.companyAdminAt && at.getTime() <= m.companyAdminAt.getTime()) {
+    if (!isNewer(at, deliveryId, m.companyAdminAt, m.companyAdminDeliveryId)) {
       return { result: "stale" as const };
     }
     const isManagement = m.role.key === ADMIN_ROLE_KEY;
 
     if (wantAdmin) {
       if (isManagement) {
-        if (at) await tx.membership.update({ where: { id: m.id }, data: { companyAdminAt: at } });
+        await tx.membership.update({ where: { id: m.id }, data: stamp });
+        return { result: "unchanged" as const };
+      }
+      if (m.status !== "ACTIVE") {
+        // An invited (PENDING) or inactive membership becomes Management only once accepted (the next event, or the backfill, does it then).
+        await tx.membership.update({ where: { id: m.id }, data: stamp });
         return { result: "unchanged" as const };
       }
       const management = await tx.role.findUniqueOrThrow({ where: { key: ADMIN_ROLE_KEY }, select: { id: true } });
@@ -121,7 +137,7 @@ export async function applyMemberChanged(e: MemberChangedEvent): Promise<{ resul
     }
 
     if (!m.adminFromCompany) {
-      if (at) await tx.membership.update({ where: { id: m.id }, data: { companyAdminAt: at } });
+      await tx.membership.update({ where: { id: m.id }, data: stamp });
       return { result: "unchanged" as const };
     }
     if (!isManagement) {
@@ -137,7 +153,7 @@ export async function applyMemberChanged(e: MemberChangedEvent): Promise<{ resul
         where: { organizationId, status: "ACTIVE", role: { key: ADMIN_ROLE_KEY }, id: { not: m.id } },
       });
       if (others === 0) {
-        if (at) await tx.membership.update({ where: { id: m.id }, data: { companyAdminAt: at } });
+        await tx.membership.update({ where: { id: m.id }, data: stamp });
         return { result: "kept_last_admin" as const, membershipId: m.id };
       }
     }

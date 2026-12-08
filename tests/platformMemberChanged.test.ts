@@ -52,18 +52,22 @@ async function member(orgId: string, roleKey: string) {
 const roleOf = async (membershipId: string) =>
   adminDb.membership.findUniqueOrThrow({ where: { id: membershipId }, select: { adminFromCompany: true, role: { select: { key: true } } } });
 
+let clock = Date.parse("2026-12-08T09:00:00.000Z");
+/** Each event is a second later than the last unless the test sets occurred_at. */
+const nextAt = () => new Date((clock += 1000)).toISOString();
 const body = (tenantId: string, sub: string, data: Record<string, unknown>, eventExtra: Record<string, unknown> = {}) => ({
   event: {
     source: "platform",
     id: randomUUID(),
     type: "platform.member.changed",
     platform_tenant_id: tenantId,
+    occurred_at: nextAt(),
     ...eventExtra,
     data: { user_sub: sub, email: null, name: null, status: "active", is_owner: false, role: "member", is_admin: false, future_field: 1, ...data },
   },
 });
-const apply = (tenantId: string, sub: string, data: Record<string, unknown>, eventExtra: Record<string, unknown> = {}) =>
-  applyMemberChanged(parseMemberChanged(body(tenantId, sub, data, eventExtra)));
+const apply = (tenantId: string, sub: string, data: Record<string, unknown>, eventExtra: Record<string, unknown> = {}, deliveryId: string = randomUUID()) =>
+  applyMemberChanged(parseMemberChanged(body(tenantId, sub, data, eventExtra)), deliveryId);
 
 describe("platform.member.changed", () => {
   it("parses is_admin, fallback role/is_owner, occurred_at; ignores unknown fields; refuses broken events", () => {
@@ -88,9 +92,9 @@ describe("platform.member.changed", () => {
     expect(() => parseMemberChanged(body(t, "s", { is_admin: undefined, role: undefined, is_owner: undefined }))).toThrow(EventRejectedError);
     expect(() => parseMemberChanged(body(t, "s", { is_admin: null }))).toThrow(EventRejectedError);
     expect(() => parseMemberChanged(body(t, "s", { is_admin: "true" }))).toThrow(EventRejectedError);
-    // Invalid or absent occurred_at yields null
-    expect(parseMemberChanged(body(t, "s", {})).occurredAt).toBeNull();
-    expect(parseMemberChanged(body(t, "s", {}, { occurred_at: "not-a-date" })).occurredAt).toBeNull();
+    // occurred_at is required: absent or unreadable is refused (400)
+    expect(() => parseMemberChanged(body(t, "s", {}, { occurred_at: undefined }))).toThrow(EventRejectedError);
+    expect(() => parseMemberChanged(body(t, "s", {}, { occurred_at: "not-a-date" }))).toThrow(EventRejectedError);
     expect(() => parseMemberChanged(body("nope", "s", {}))).toThrow(EventRejectedError);
     expect(() => parseMemberChanged(body(t, "", {}))).toThrow(EventRejectedError);
   });
@@ -158,6 +162,32 @@ describe("platform.member.changed", () => {
     expect((await roleOf(p.membershipId)).role.key).toBe("SALES");
   });
 
+  it("orders two different events with the same occurred_at by delivery id instead of dropping the second", async () => {
+    const { org, tenantId } = await linkedOrganization();
+    await member(org.id, "MANAGEMENT");
+    const p = await member(org.id, "FINANCE");
+    const t = "2026-12-08T11:00:00.000Z";
+    expect((await apply(tenantId, p.sub, { is_admin: true }, { occurred_at: t }, "delivery-b")).result).toBe("promoted");
+    // same instant, lower delivery id: older by the tie-break
+    expect((await apply(tenantId, p.sub, { is_admin: false }, { occurred_at: t }, "delivery-a")).result).toBe("stale");
+    // same delivery again: a repeat, never newer
+    expect((await apply(tenantId, p.sub, { is_admin: false }, { occurred_at: t }, "delivery-b")).result).toBe("stale");
+    // same instant, higher delivery id: applied, not silently dropped
+    expect((await apply(tenantId, p.sub, { is_admin: false }, { occurred_at: t }, "delivery-c")).result).toBe("demoted");
+    expect(await roleOf(p.membershipId)).toEqual({ adminFromCompany: false, role: { key: "FINANCE" } });
+  });
+
+  it("does not make an invited (PENDING) membership Management until it is accepted", async () => {
+    const { org, tenantId } = await linkedOrganization();
+    await member(org.id, "MANAGEMENT");
+    const p = await member(org.id, "SALES");
+    await adminDb.membership.update({ where: { id: p.membershipId }, data: { status: "PENDING" } });
+    expect((await apply(tenantId, p.sub, { is_admin: true })).result).toBe("unchanged");
+    expect(await roleOf(p.membershipId)).toEqual({ adminFromCompany: false, role: { key: "SALES" } });
+    await adminDb.membership.update({ where: { id: p.membershipId }, data: { status: "ACTIVE" } });
+    expect((await apply(tenantId, p.sub, { is_admin: true })).result).toBe("promoted");
+  });
+
   it("ignores stale or out-of-order events using occurred_at", async () => {
     const { org, tenantId } = await linkedOrganization();
     await member(org.id, "MANAGEMENT");
@@ -168,9 +198,8 @@ describe("platform.member.changed", () => {
     const t3 = "2026-12-08T10:10:00.000Z";
 
     expect((await apply(tenantId, p.sub, { is_admin: true, role: "admin" }, { occurred_at: t2 })).result).toBe("promoted");
-    // Older event (t1 < t2) and same-timestamp event (t2 === t2) are stale and ignored
+    // Older event (t1 < t2) is stale and ignored
     expect((await apply(tenantId, p.sub, { is_admin: false }, { occurred_at: t1 })).result).toBe("stale");
-    expect((await apply(tenantId, p.sub, { is_admin: false }, { occurred_at: t2 })).result).toBe("stale");
     expect(await roleOf(p.membershipId)).toEqual({ adminFromCompany: true, role: { key: "MANAGEMENT" } });
 
     // Newer demotion (t3 > t2) applies, and delayed t2 promotion is then rejected as stale

@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   if (type === MEMBER_CHANGED) {
     try {
       if (await deliveryApplied(deliveryId)) return NextResponse.json({ ok: true, result: "repeated" });
-      const result = await applyMemberChanged(parseMemberChanged(body));
+      const result = await applyMemberChanged(parseMemberChanged(body), deliveryId);
       await recordDelivery(deliveryId);
       return NextResponse.json({ ok: true, ...result });
     } catch (err) {
