@@ -1,6 +1,6 @@
 # Figbloom CRM brand kit
 
-The approved Figbloom CRM logo, how to use it, and what not to do. Chosen by Given (FIG-1589). Files are in `public/brand/` and `public/icons/`. The drawing itself lives in `src/app/_shared/brandGeometry.ts`; every file below is generated from it, so never redraw or "tidy" the logo by hand.
+The approved Figbloom CRM logo, how to use it, and what not to do. Chosen by Given (FIG-1589). Files are in `public/brand/` and `public/icons/`. A hand-off zip and a preview sheet are in `assets/brand-kit/`. The drawing itself lives in `src/app/_shared/brandGeometry.ts`; every file below is generated from it, so never redraw or "tidy" the logo by hand.
 
 ## The logo
 
