@@ -33,7 +33,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMailUnread } from "./useMailUnread";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { FigbloomLogo } from "./Logo";
+import { Logo } from "./Logo";
 import { useContactSupport } from "../data/supportContext";
 import { cx } from "../internal";
 import { filterNav, isActivePath, sectionBadge, sectionHasActive, type NavIcon, type NavItem, type NavSection } from "./navModel";
@@ -216,7 +216,7 @@ export function Sidebar({
       {mobileOpen ? <div className="fb-overlay" style={{ zIndex: 45 }} onClick={onMobileClose} aria-hidden="true" /> : null}
       <aside className={cx("fb-sidebar")} data-collapsed={collapsed ? "true" : "false"} data-open={mobileOpen ? "true" : undefined} aria-label="Sidebar">
         <div className="fb-sidebar__brand">
-          <FigbloomLogo size={23} className="fb-sidebar__logo" />
+          <Logo size={23} tone="dark" className="fb-sidebar__logo" />
           <button type="button" className="fb-iconbtn fb-sidebar__toggle" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} onClick={toggle}>
             {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
           </button>

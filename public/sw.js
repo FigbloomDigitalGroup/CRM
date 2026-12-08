@@ -13,9 +13,9 @@
  * Saves made offline are not handled here: the page keeps its own queue and sends it to /api/.../sync/batch when the connection returns.
  */
 
-const STATIC_CACHE = "figbloom-static-v2";
+const STATIC_CACHE = "figbloom-static-v3";
 const OFFLINE_URL = "/offline.html";
-const PRECACHE = [OFFLINE_URL, "/figbloom-logo.jpg", "/icons/icon-192.png", "/icons/icon-512.png"];
+const PRECACHE = [OFFLINE_URL, "/brand/figbloom-logo.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -46,7 +46,7 @@ self.addEventListener("message", (event) => {
 const HASHED_BUILD_FILE = /^\/_next\/static\/.+[./-][0-9a-f]{8,}\.(?:js|css|woff2?|png|jpe?g|svg|webp|avif)$/;
 
 function isStaticAsset(url) {
-  return HASHED_BUILD_FILE.test(url.pathname) || url.pathname.startsWith("/icons/") || url.pathname === "/figbloom-logo.jpg";
+  return HASHED_BUILD_FILE.test(url.pathname) || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/brand/");
 }
 
 self.addEventListener("fetch", (event) => {

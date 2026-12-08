@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { connectivity, watchBrowserConnectivity } from "../../data/connectivity";
 import { useMember } from "../../data/member";
+import { Logo } from "../../shell/Logo";
 import type { IdentityInfo } from "../../shell/TopBar";
 import { useUnreadCount } from "../home/Notifications";
 import { Icon } from "../leads/icons";
@@ -175,7 +176,7 @@ export function MobileFrame({ identity, children }: { identity: IdentityInfo; ch
         <header className="fb-m-head">
           {isRoot ? (
             <button type="button" className="fb-m-iconbtn fb-m-iconbtn--square" aria-label="Organisation and session" onClick={() => setSheet({ kind: "identity" })}>
-              <img className="fb-m-logo" src="/icons/icon-192.png" alt="" />
+              <Logo variant="mark" size={18} tone="dark" className="fb-m-logo" />
             </button>
           ) : (
             <button type="button" className="fb-m-iconbtn fb-m-iconbtn--back" aria-label="Back" onClick={goBack}>

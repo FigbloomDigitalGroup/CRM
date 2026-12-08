@@ -1,5 +1,5 @@
 /**
- * The Figbloom CRM logo (the Figbloom HR icon, traced exactly, with "Figbloom" and a lighter "CRM"). The drawing lives in `src/app/_shared/BrandLogo.tsx`
- * so the sign-in side pages, which never load the design system, can use the same one. These names stay for the sidebar and the top bar.
+ * The Figbloom CRM logo for the app shell. There is one component, `src/app/_shared/Logo.tsx`; the sign-in side pages, which never load the
+ * design system, import it from there directly.
  */
-export { FigbloomLogo, FigbloomMark } from "@/app/_shared/BrandLogo";
+export { Logo } from "@/app/_shared/Logo";

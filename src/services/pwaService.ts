@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { BRAND } from "../app/_shared/brandAssets";
 import type { AuthContext } from "../auth/context";
 import { adminDb } from "../db/adminClient";
 import { loadFeatureConfig } from "../lib/featureConfig";
@@ -40,9 +41,9 @@ export async function getPwaManifest(ctx: AuthContext) {
     // A signed logo link expires in minutes, so it cannot be an install icon; the brand icon is a static file.
     // Chrome and Android install only with 192 and 512 px PNGs; the maskable one fills the circle or squircle a phone crops it to (FIG-791).
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: BRAND.icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: BRAND.icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: BRAND.iconMaskable512, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

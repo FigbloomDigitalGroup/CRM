@@ -1,5 +1,6 @@
 import "@/ui/ui.css";
 import { cookies } from "next/headers";
+import { BRAND } from "@/app/_shared/brandAssets";
 import { redirect } from "next/navigation";
 import { OrganizationUnavailableError, UnauthorizedError } from "@/auth/errors";
 import { resolveRequestContext, resolveUserContext } from "@/auth/requestContext";
@@ -11,6 +12,7 @@ import { AppShell } from "@/ui/shell/AppShell";
 import { buildNav, buildQuickCreate } from "@/ui/shell/navigation";
 import { socialScreensEnabled } from "@/ui/screens/social/enabled";
 import { NoFlashScript } from "@/ui/theme/NoFlashScript";
+import { RememberAuthTheme } from "@/ui/theme/RememberAuthTheme";
 import { ThemeProvider } from "@/ui/theme/ThemeProvider";
 import { defaultLook, type LookInput } from "@/ui/theme/resolve";
 import { NotificationBell } from "@/ui/screens/home/Notifications";
@@ -103,9 +105,11 @@ export default async function OrgLayout({
   return (
     <ThemeProvider initialLook={look} initialDensity={me.preferences?.density}>
       <NoFlashScript />
+      {/* FIG-1591: remembers the theme key on this device so the sign-in pages follow the colour (nothing else is stored). */}
+      <RememberAuthTheme />
       {/* The installable app (FIG-791, F4.12): this organisation's own manifest (its name and colours), read with the session cookie. */}
       <link rel="manifest" href={`/api/orgs/${orgSlug}/pwa/manifest`} crossOrigin="use-credentials" />
-      <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+      <link rel="apple-touch-icon" href={BRAND.appleTouchIcon} />
       <meta name="mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <MemberProvider

@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { sendWithResend } from "../integrations/email/resend";
+import { brandedEmailHtml } from "../lib/brandMarkup";
 
 /**
  * Outbound auth email (FIG-592 password reset, FIG-593 membership invites).
@@ -96,6 +97,8 @@ export async function deliverOrLog(
   await transport.sendMail({
     from: useResend ? resendFrom() : (process.env.SMTP_FROM ?? "FigBloom CRM <no-reply@figbloom.local>"),
     ...message,
+    // FIG-1590: every system email carries the Figbloom CRM logo on top (a PNG on this site: mail programs do not draw SVG).
+    html: brandedEmailHtml(message.html),
   });
 }
 

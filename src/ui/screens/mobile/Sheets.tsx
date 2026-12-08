@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useToast } from "../../components/toast";
+import { Logo } from "../../shell/Logo";
 import { DateTimeField } from "../../components/forms";
 import { defaultFollowUp } from "../../components/dateTimeZone";
 import { useAppearanceOptional } from "../../theme/ThemeProvider";
@@ -710,7 +711,7 @@ export function InstallCard() {
   return (
     <div className="fb-m-install" role="region" aria-label="Add to Home Screen">
       <span className="fb-m-install__mark" aria-hidden="true">
-        <img className="fb-m-logo" src="/icons/icon-192.png" alt="" style={{ width: 22, height: 22 }} />
+        <Logo variant="mark" size={14} tone="dark" className="fb-m-logo" />
       </span>
       <div className="fb-m-install__text">
         <strong>Add to Home Screen</strong>
