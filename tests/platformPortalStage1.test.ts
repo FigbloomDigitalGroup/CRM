@@ -734,7 +734,7 @@ describe("POST /api/platform/events", () => {
     expect(await again.json()).toMatchObject({ result: "repeated" });
     log.mockRestore();
 
-    const other = JSON.stringify({ event: { type: "platform.member.changed" } });
+    const other = JSON.stringify({ event: { type: "platform.tenant.profile_changed" } });
     expect(await (await post(other, { ...sign(other), "x-figbloom-delivery": randomUUID() })).json()).toMatchObject({ result: "ignored" });
 
     const refused = JSON.stringify(event({ admins: [] }));
