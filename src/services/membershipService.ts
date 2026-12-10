@@ -253,12 +253,6 @@ export async function changeMemberRole(
   roleKey: string,
 ) {
   requirePermission(ctx, ASSIGN_ROLE);
-  // Needed: a role change inside CRM makes the role CRM's own (clears adminFromCompany), so without this a company-made
-  // admin could re-assign Management to themselves and keep it after the company level takes it away.
-  if (ctx.membershipId === membershipId) {
-    throw new ValidationError("You cannot change your own role.");
-  }
-
   const membership = await findMembershipById(ctx.organizationId, membershipId);
   if (!membership) {
     throw new NotFoundError("Membership", membershipId);
@@ -279,6 +273,12 @@ export async function changeMemberRole(
       ctx.organizationId,
       "Cannot change the role of the last active Management member.",
     );
+  }
+  // The last-Management safeguard speaks first (it is the clearer reason); every other self-change stops here.
+  // Needed: a role change inside CRM makes the role CRM's own (clears adminFromCompany), so without this a company-made
+  // admin could re-assign Management to themselves and keep it after the company level takes it away.
+  if (ctx.membershipId === membershipId) {
+    throw new ValidationError("You cannot change your own role.");
   }
 
   const previousRoleKey = membership.role.key;

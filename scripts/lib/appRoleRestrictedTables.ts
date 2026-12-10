@@ -24,6 +24,10 @@ export const APP_ROLE_CLOSED_TABLES = [
   "platform_identities",
   "platform_incidents",
   "platform_sessions",
+  // the Figbloom platform link (queue, links, received decisions): the schema-owner connection alone (ERP/CRM_PLATFORM_CONTRACT.md)
+  "platform_sync_queue",
+  "platform_links",
+  "platform_deliveries",
   "platform_settings",
   "platform_two_step",
   "platform_two_step_challenges",
