@@ -2,6 +2,8 @@
 
 Stack: Next.js 15, React 19, TypeScript, Prisma 5, Postgres with row-level security (RLS), Vitest, Playwright.
 
+**READ FIRST (Michael, 10 Dec 2026): `docs/HANDOVER_AWS_AND_FIGBLOOM_SIGN_IN.md`.** The live CRM is on AWS (crm.figbloom.org) with Figbloom sign-in (Cognito); Vercel/Neon are retired. Before any push or PR to `main`, and before moving any data from Neon, follow that file: it covers sign-in, account emails and verification, the data move, and deploying through GitHub Actions.
+
 **Database (Michael, 4 Nov 2026):** plain PostgreSQL, running locally for now; we migrate to AWS later. Use no vendor-specific database or storage services (see `docs/DECISIONS.md` section 5).
 
 ## What we are doing
