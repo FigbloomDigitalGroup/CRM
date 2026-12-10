@@ -1,0 +1,130 @@
+# Production images built in GitHub Actions, not on a laptop: every push to main builds the image and pushes
+# figbloom/crm:<short sha> to ECR (prod account, eu-west-1) through OIDC, no AWS keys in GitHub.
+# Deploying is a separate, manual step: run this workflow ("Run workflow" on main) with a tag, or leave it empty for
+# the commit you run it on. It waits for the "production" environment's approval, then runs
+# /opt/figbloom/app/deploy.sh <tag> on the CRM host through SSM and prints the result.
+# Needs the repository variable AWS_DEPLOY_ROLE_ARN (figbloom-ci-crm-prod, from the platform's GithubCi-prod stack).
+# ECR tags are immutable there (a tag always means the same image), so only the commit tag is pushed, never a moving tag.
+name: Image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to deploy (short commit sha). Empty = the commit this run is on.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for aws-actions/configure-aws-credentials
+
+env:
+  AWS_REGION: eu-west-1
+  ECR_REPOSITORY: figbloom/crm
+  HOST_NAME_TAG: CrmApp-prod/App/CrmHost
+
+jobs:
+  image:
+    name: Build and push the image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: image-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Short sha
+        id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - name: Skip if this tag is already in ECR (tags are immutable)
+        id: exists
+        run: |
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="${{ steps.tag.outputs.tag }}" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$ECR_REPOSITORY:${{ steps.tag.outputs.tag }} is already in ECR, not rebuilt"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.exists.outputs.found == 'false'
+      - name: Build and push
+        if: steps.exists.outputs.found == 'false'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          provenance: false
+          # `npm run build` runs out of memory with Node's default heap; the runtime image is unchanged
+          build-args: |
+            BUILD_NODE_OPTIONS=--max-old-space-size=6144
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha,scope=crm-image
+          cache-to: type=gha,mode=max,scope=crm-image
+      - name: Summary
+        run: |
+          echo "Image: \`$ECR_REPOSITORY:${{ steps.tag.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Deploy it: Actions > Image > Run workflow (tag ${{ steps.tag.outputs.tag }})" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to production
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production # add required reviewers there for an approval step
+    concurrency:
+      group: deploy-crm-production
+      cancel-in-progress: false
+    steps:
+      - name: Tag to deploy
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${INPUT_TAG:-${GITHUB_SHA::7}}"
+          if ! [[ "$tag" =~ ^[A-Za-z0-9._-]{1,128}$ ]]; then echo "::error::Bad tag: $tag"; exit 1; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Check the image is in ECR
+        run: |
+          aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="${{ steps.tag.outputs.tag }}" \
+            --query 'imageDetails[0].imagePushedAt' --output text \
+            || { echo "::error::$ECR_REPOSITORY:${{ steps.tag.outputs.tag }} is not in ECR. Wait for the Image build on main."; exit 1; }
+      - name: Run deploy.sh on the CRM host
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          command_id=$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --targets "Key=tag:Name,Values=$HOST_NAME_TAG" \
+            --comment "CRM deploy $TAG from GitHub run $GITHUB_RUN_ID" \
+            --timeout-seconds 600 \
+            --parameters "{\"commands\":[\"/opt/figbloom/app/deploy.sh $TAG\"],\"executionTimeout\":[\"1200\"]}" \
+            --query Command.CommandId --output text)
+          echo "SSM command $command_id"
+          for _ in $(seq 1 120); do
+            sleep 10
+            statuses=$(aws ssm list-command-invocations --command-id "$command_id" --query 'CommandInvocations[].Status' --output text)
+            echo "status: ${statuses:-Pending}"
+            if [ -n "$statuses" ] && ! echo "$statuses" | grep -Eq 'Pending|InProgress|Delayed'; then break; fi
+          done
+          aws ssm list-command-invocations --command-id "$command_id" --details \
+            --query 'CommandInvocations[].{instance:InstanceId,status:Status,output:CommandPlugins[0].Output}' --output json
+          count=$(aws ssm list-command-invocations --command-id "$command_id" --query 'length(CommandInvocations)' --output text)
+          failed=$(aws ssm list-command-invocations --command-id "$command_id" --query "length(CommandInvocations[?Status!='Success'])" --output text)
+          if [ "$count" = "0" ]; then echo "::error::No host matched Name=$HOST_NAME_TAG"; exit 1; fi
+          if [ "$failed" != "0" ]; then echo "::error::deploy.sh did not succeed on every host"; exit 1; fi
+          echo "Deployed \`$ECR_REPOSITORY:$TAG\` to CRM production" >> "$GITHUB_STEP_SUMMARY"
