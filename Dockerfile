@@ -22,7 +22,10 @@ FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate
-RUN npm run build
+# Extra Node options for the build only, e.g. a bigger heap in CI (`--build-arg BUILD_NODE_OPTIONS=--max-old-space-size=6144`).
+# Empty by default, so a plain `docker build` is unchanged; the runner stage below never sees it.
+ARG BUILD_NODE_OPTIONS=""
+RUN NODE_OPTIONS="${BUILD_NODE_OPTIONS}" npm run build
 
 FROM base AS runner
 ENV NODE_ENV=production
