@@ -19,7 +19,7 @@ vi.mock("../src/auth/figbloom/platformClient", async (importOriginal) => ({
   platformClient: () => platform,
 }));
 
-import { OrganizationSuspendedError, UnauthorizedError } from "../src/auth/errors";
+import { OrganizationUnavailableError, UnauthorizedError } from "../src/auth/errors";
 import { resolveRequestContext, type CookieReader } from "../src/auth/requestContext";
 import { createSession, lookupSession, SESSION_COOKIE_NAME } from "../src/auth/session";
 import { generateWebsiteApiKey, resolveWebsitePublicContext } from "../src/auth/websiteApiKey";
@@ -138,8 +138,10 @@ describe("the console's decisions", () => {
 
     const fresh = await createSession(sales.userId, { organizationId: org.id });
     const err = await resolveRequestContext(org.slug, cookieReaderFrom({ [SESSION_COOKIE_NAME]: fresh.token })).catch((e) => e);
-    expect(err).toBeInstanceOf(OrganizationSuspendedError);
-    expect(err.message).toMatch(/paused\. Contact Figbloom/);
+    // One refusal for a paused organisation: dev-given's state-based error (B6.05), which also drives the suspended screen.
+    expect(err).toBeInstanceOf(OrganizationUnavailableError);
+    expect(err.state).toBe("SUSPENDED");
+    expect(err.message).toMatch(/suspended\. Contact .*Figbloom/);
     // website lead capture still works for a suspended organisation (Mike, 2026-11-19)
     await expect(resolveWebsitePublicContext(org.slug, plaintext)).resolves.toBeTruthy();
 

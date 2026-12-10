@@ -20,6 +20,8 @@ export const NOT_IN_V1_CONTRACT: Record<string, string> = {
   "/api/dev-sentry-test": "development only",
   "/api/platform/preferences": "Platform Super Admin, V1.1",
   "/api/platform/me": "Platform Super Admin, V1.1 (B6.03)",
+  "/api/platform/decisions": "Figbloom platform to CRM, server to server (signed with PLATFORM_WEBHOOK_SECRET; ERP/CRM_PLATFORM_CONTRACT.md)",
+  "/api/platform/events": "Figbloom platform to CRM, server to server (signed with PLATFORM_WEBHOOK_SECRET; ERP/PORTAL_CONTRACT.md)",
   "/api/platform/organizations": "Platform Super Admin, V1.1 (B6.03); counts only",
   "/api/auth/two-step/verify": "Two-step sign-in, V1.1 (B6.02)",
   "/api/auth/two-step/challenge": "Two-step sign-in, V1.1 (B6.02)",

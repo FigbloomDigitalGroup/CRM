@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleRoute } from "@/app/api/_lib/handleRoute";
 import { parseJsonBody, parseQueryParams } from "@/app/api/_lib/validation";
-import { requirePlatformApi } from "@/app/api/platform/_lib/platformRoute";
 import { createOrganizationFromConsole, listOrganizationSummaries } from "@/services/platformConsoleService";
-import { listOrganizations, provisionPlatformOrganization } from "@/services/platformOrganizationService";
 import { consoleGate } from "../_console";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +35,9 @@ export async function GET(request: Request) {
       if (closed) return closed;
       return { organizations: await listOrganizationSummaries() };
     }
+    // CRM's own console: loaded only for its callers, so Figbloom's console path stays light.
+    const { requirePlatformApi } = await import("@/app/api/platform/_lib/platformRoute");
+    const { listOrganizations } = await import("@/services/platformOrganizationService");
     await requirePlatformApi("platform.organizations.view");
     return listOrganizations(parseQueryParams(new URL(request.url).searchParams, ListQuery));
   });
@@ -67,6 +68,8 @@ export async function POST(request: Request) {
       const organization = await createOrganizationFromConsole(body);
       return NextResponse.json({ organization }, { status: 201 });
     }
+    const { requirePlatformApi } = await import("@/app/api/platform/_lib/platformRoute");
+    const { provisionPlatformOrganization } = await import("@/services/platformOrganizationService");
     const platform = await requirePlatformApi("platform.organizations.provision");
     const body = await parseJsonBody(request, ProvisionBody);
     const done = await provisionPlatformOrganization(platform, body, {
