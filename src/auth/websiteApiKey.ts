@@ -79,8 +79,10 @@ export async function resolveWebsitePublicContext(
 
   if (
     !organization ||
-    // a suspended organisation keeps collecting (Mike, 2026-11-19): only an inactive (offboarded) one stops
+    // a suspended organisation keeps collecting (Mike, 2026-11-19); one that is inactive, being offboarded or offboarded (B6.05) stops
     organization.status === "INACTIVE" ||
+    organization.status === "OFFBOARDING" ||
+    organization.status === "OFFBOARDED" ||
     !organization.websiteApiKey ||
     organization.websiteApiKey.revokedAt
   ) {

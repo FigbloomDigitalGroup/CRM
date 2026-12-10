@@ -11,7 +11,7 @@ Uploaded files live in a private S3-compatible object store. The app reaches it 
 | `S3_PUBLIC_ENDPOINT` | Optional. Origin a browser reaches the store at. When set, the signed upload and download links are built and signed for this host; every server-side call (put, get, head, delete) still uses `S3_ENDPOINT`. Needed when the two differ, for example the Docker staging stack (`http://localhost:59100` for the host, `http://objectstore:8333` inside Docker). Must be an http(s) URL; unset means links use `S3_ENDPOINT`. |
 | `S3_REGION` | Required. Signing region (the bucket's region on AWS). |
 | `S3_BUCKET` | Required. Bucket name (private). |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Required. Credentials of the app's storage identity. From a secret manager, never committed. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Both or neither. A fixed key, from a secret manager, never committed. With neither, the app signs with the AWS server's own role (see "On Figbloom's own AWS"). Only one of the two refuses to start. |
 | `S3_FORCE_PATH_STYLE` | Optional. `true` for MinIO or another local store; not needed on AWS S3. |
 | `CLAMD_HOST`, `CLAMD_PORT` | The ClamAV daemon (default port 3310). See the antivirus section. |
 
@@ -56,6 +56,17 @@ Same variables, different values. Nothing in the code changes.
 
 Staging and production credentials are never the same as each other or as the local ones. The staging values go in `.env.staging.example`'s names (`docs/STAGING.md`).
 
+## On Figbloom's own AWS: the server's role, no keys (use this for crm.figbloom.org)
+
+Figbloom's AWS account forbids IAM users, so there are **no access keys**. The server (EC2) carries an IAM role, and the app reads that role's credentials from the instance metadata service (`src/storage/instanceCredentials.ts`; IMDSv2 only, cached until an hour before expiry, rotated by AWS). To use it:
+
+1. Create the bucket (steps below) and attach the policy in `ops/storage/s3-iam-policy.json` to the **server's role**, not to a user.
+2. Set `STORAGE_DRIVER=s3`, `S3_REGION` and `S3_BUCKET`. Leave `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` **unset** (the boot guard accepts a production deployment with region and bucket alone).
+3. In a Docker container the metadata service must answer one network hop further: the server's metadata hop limit must be 2.
+4. Run `npm run storage:check` **on that server** (the role only exists there).
+
+The access-key steps below are for the Vercel MVP (hosted outside AWS), where a role is not available.
+
 ## AWS S3 now (P2-04, decided 9 Dec 2026, `DECISIONS 11.10.5`)
 
 File storage is plain AWS S3. The earlier choice of Cloudflare R2 (8 Dec 2026, `DECISIONS 11.10.4`) was superseded on 9 Dec 2026 because the organisation already has AWS. The `s3` driver needs no code change. MinIO stays the local development store.
@@ -78,7 +89,7 @@ File storage is plain AWS S3. The earlier choice of Cloudflare R2 (8 Dec 2026, `
 6. **Check it.** On your computer, put the same `S3_*` values in your shell (never in a committed file) and run `npm run storage:check`. Fix any FAIL line it prints (each says what to change) and run it again until it ends with `ALL CHECKS PASSED`.
 7. **Redeploy and test in the app:** upload a file to a deal, download it in a second browser session, run an export, set a profile photo, then redeploy once more and confirm the files are still there.
 
-Later option: if the app itself moves to AWS, replace the access key with an IAM role attached to the compute (no keys at all) and remove `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`; that needs a small driver change to use the default AWS credential chain, so raise it as its own issue.
+When the app runs on Figbloom's AWS, use the server's role instead of a key (section above); the driver already supports it.
 
 The check never prints a secret and leaves nothing behind (its test object lives under `_storage-check/` and is deleted at the end).
 
