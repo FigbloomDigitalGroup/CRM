@@ -6,11 +6,13 @@ import { useState } from "react";
 import { useApi, useApiQuery, explainRollback } from "../../data/hooks";
 import { newIdempotencyKey } from "../../data/client";
 import { useMember } from "../../data/member";
+import { useMemberPhotos } from "../../data/memberPhotos";
 import { ErrorState } from "../../components/states";
 import { useToast } from "../../components/toast";
 import { useMemberName, useRefreshDeals } from "./data";
-import { dateLong, dateShort, initials, kes, when, type DealDetail, type HandoffRow, type HandoffStatus, type HandoffView } from "./model";
+import { dateLong, dateShort, kes, when, type DealDetail, type HandoffRow, type HandoffStatus, type HandoffView } from "./model";
 import { LoaderBlock } from "../../components/loader";
+import { Avatar } from "@/ui/components/basics";
 
 /**
  * F2.06 / P4: the Delivery Handoffs view. The left column lists every handoff the person may see; the right is the receiving view for the
@@ -117,6 +119,7 @@ export function HandoffsScreen() {
 
 function HandoffDetail({ dealId, row }: { dealId: string; row: HandoffRow }) {
   const member = useMember();
+  const photos = useMemberPhotos();
   const { orgSlug, can } = member;
   const api = useApi();
   const toast = useToast();
@@ -271,7 +274,7 @@ function HandoffDetail({ dealId, row }: { dealId: string; row: HandoffRow }) {
         <div className="fb-dteam">
           {(h.team.length ? h.team : h.deliveryOwner ? [h.deliveryOwner] : []).map((t) => (
             <span key={t.membershipId} className="fb-dteam__chip">
-              <span className="fb-dteam__ini" aria-hidden="true">{initials(t.name ?? "?")}</span>
+              <Avatar name={t.name ?? "?"} src={photos.forId(t.membershipId)} size={24} />
               {t.name}
             </span>
           ))}

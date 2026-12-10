@@ -38,14 +38,6 @@ export const contactName = (c: { firstName: string; lastName?: string | null }):
 
 export const ownerName = (c: { owner?: { user?: { name: string } | null } | null }): string => c.owner?.user?.name ?? "Unassigned";
 
-/** The design's own wording for the person's two-letter badge. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "?";
-  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
-  return (words[0]![0]! + words[1]![0]!).toUpperCase();
-}
-
 /** Numbers without a country code are taken to be Kenyan (254), the same rule the quick-log endpoint applies. */
 export function dialLinks(phone: string | null | undefined): { tel: string; whatsapp: string } | null {
   if (!phone) return null;

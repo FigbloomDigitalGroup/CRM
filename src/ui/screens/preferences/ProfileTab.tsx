@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Info, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Avatar, Button, ErrorState, Input, LoadingState, Select, describeError, useApi, useMember, useToast, useApiMutation, queryKeyFor } from "@/ui";
+import { Avatar, Button, ErrorState, Input, LoadingState, Select, describeError, useApi, useMember, useToast, useApiMutation, queryKeyFor, refreshPhotoReads } from "@/ui";
 import { newIdempotencyKey, putSignedUpload } from "@/ui/data/client";
 import { useProfileQuery } from "./hooks";
 import { AVATAR_MAX_BYTES, AVATAR_MIN_PX, refuseAvatar, type ProfileView } from "./model";
@@ -125,6 +125,7 @@ export function ProfileTab() {
       await api.call("completeFileUpload", { params: { orgSlug, fileId: started.file.id }, idempotencyKey: newIdempotencyKey() } as never);
       const next = (await api.call("setMyAvatar", { params: { orgSlug }, body: { fileId: started.file.id, crop } as never, idempotencyKey: newIdempotencyKey() })) as unknown as ProfileView;
       qc.setQueryData(profileKey, next);
+      void refreshPhotoReads(qc);
       setPicked(null);
       setMessage({ tone: "ok", text: "Picture saved. It shows everywhere your name appears." });
       router.refresh();
@@ -143,6 +144,7 @@ export function ProfileTab() {
     try {
       const next = (await removeAvatar.mutateAsync({ params: { orgSlug } })) as unknown as ProfileView;
       qc.setQueryData(profileKey, next);
+      void refreshPhotoReads(qc);
       setMessage(null);
       toast.show({ message: "Picture removed. Your initials show instead." });
       router.refresh();

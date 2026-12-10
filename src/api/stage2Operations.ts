@@ -61,6 +61,8 @@ const DataRunSchema = z.looseObject({
 const CommentSchema = z.looseObject({
   id: z.string(),
   authorName: z.string().nullable(),
+  /** A short-lived signed link to the author's profile photo, or null (show initials). */
+  authorAvatarUrl: z.string().nullable().optional(),
   body: z.string().nullable(),
   deleted: z.boolean(),
   edited: z.boolean(),

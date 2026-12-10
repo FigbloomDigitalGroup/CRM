@@ -779,7 +779,7 @@ Edit your own comment (soft: marked edited; only newly mentioned people are noti
 
 - **Credential:** sessionCookie; **access:** management
 - **Body:** `body`: string, `mentions`?: string[]
-- **Returns:** `id`: string, `authorName`: string | null, `body`: string | null, `deleted`: boolean, `edited`: boolean, `mentions`: string[], `canEdit`: boolean, `canDelete`: boolean, `createdAt`: string
+- **Returns:** `id`: string, `authorName`: string | null, `authorAvatarUrl`?: string | null, `body`: string | null, `deleted`: boolean, `edited`: boolean, `mentions`: string[], `canEdit`: boolean, `canDelete`: boolean, `createdAt`: string
 - **Errors:** 400, 401, 403, 404, 409
 
 ### `DELETE …/comments/{commentId}`
@@ -808,7 +808,7 @@ Add a comment; `mentions` are member ids and only people who can open the record
 
 - **Credential:** sessionCookie; **access:** management, sales
 - **Body:** `body`: string, `mentions`?: string[]
-- **Returns:** `id`: string, `authorName`: string | null, `body`: string | null, `deleted`: boolean, `edited`: boolean, `mentions`: string[], `canEdit`: boolean, `canDelete`: boolean, `createdAt`: string
+- **Returns:** `id`: string, `authorName`: string | null, `authorAvatarUrl`?: string | null, `body`: string | null, `deleted`: boolean, `edited`: boolean, `mentions`: string[], `canEdit`: boolean, `canDelete`: boolean, `createdAt`: string
 - **Errors:** 400, 401, 404, 409
 
 ## Communications

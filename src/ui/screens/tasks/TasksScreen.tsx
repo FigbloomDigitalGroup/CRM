@@ -21,7 +21,6 @@ import {
   dayKey,
   dueLabel,
   dueStateOf,
-  initials,
   isOpen,
   linkHref,
   PRIORITY_LABEL,
@@ -42,6 +41,8 @@ import {
 import { TaskDrawer } from "./TaskDrawer";
 import { TaskHeader } from "./TaskHeader";
 import { LoaderBlock } from "@/ui/components/loader";
+import { Avatar } from "@/ui/components/basics";
+import { useMemberPhotos } from "../../data/memberPhotos";
 
 type SectionId = "OVERDUE" | "TODAY" | "UPCOMING" | "NO_DATE" | "DONE";
 
@@ -421,6 +422,7 @@ function Row({
   const state = dueStateOf(task.dueAt, closed, now, zone);
   const reason = task.readOnly ? readOnlyReason(task) : undefined;
   const name = task.assigneeName ?? "Unassigned";
+  const photos = useMemberPhotos();
   const prioTone = task.priority === "HIGH" ? "high" : task.priority === "MEDIUM" ? "medium" : "low";
   const dueText = done ? `Done ${task.completedAt ? shortDate(new Date(task.completedAt), zone) : ""}`.trim() : dueLabel(task.dueAt, closed, now, zone);
   const link = task.link && task.link.label ? task.link : null;
@@ -466,7 +468,7 @@ function Row({
         {task.readOnly ? <span className="fb-sr-only">{reason}</span> : null}
       </div>
       <span className="fb-tk-who">
-        <span className="fb-tk-avatar" aria-hidden="true">{initials(name)}</span>
+        <Avatar name={name} src={photos.photoFor((task as { assigneeMembershipId?: string }).assigneeMembershipId, task.assigneeName)} size={24} />
         <span className="fb-tk-who__name">{name}</span>
       </span>
       <span className="fb-tk-due" data-state={state}>

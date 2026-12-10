@@ -13,6 +13,7 @@ import { recordAuditEvent } from "../repositories/auditEvents";
 import { resolveActiveMembership } from "../repositories/memberships";
 import { requireFeature } from "./featureService";
 import { notifyEvent } from "./notificationService";
+import { avatarUrlsFor } from "./profileService";
 
 /**
  * Chat (FIG-1382, B6.24; permissions and masking FIG-1384, B6.26). The rules, in one place (docs/COMMUNICATION.md):
@@ -621,10 +622,11 @@ export async function listMembers(ctx: AuthContext, channelId: string) {
     await readable(ctx, tx, channelId);
     const rows = await tx.chatChannelMember.findMany({ where: { organizationId: ctx.organizationId, channelId }, orderBy: [{ joinedAt: "asc" }, { id: "asc" }] });
     const names = await namesOf(tx, ctx.organizationId, rows.map((r) => r.membershipId));
+    const avatars = await avatarUrlsFor(ctx.organizationId, rows.map((r) => r.membershipId), tx);
     const cutoff = new Date(Date.now() - PRESENCE_TTL_MS);
     const presence = await tx.chatPresence.findMany({ where: { organizationId: ctx.organizationId, membershipId: { in: rows.map((r) => r.membershipId) }, lastSeenAt: { gt: cutoff } } });
     const status = new Map(presence.map((p) => [p.membershipId, p.status]));
-    return { items: rows.map((r) => ({ membershipId: r.membershipId, name: names.get(r.membershipId) ?? "", role: r.role, joinedAt: r.joinedAt, presence: (status.get(r.membershipId) ?? "OFFLINE") as "ONLINE" | "AWAY" | "OFFLINE" })) };
+    return { items: rows.map((r) => ({ membershipId: r.membershipId, name: names.get(r.membershipId) ?? "", avatarUrl: avatars.get(r.membershipId) ?? null, role: r.role, joinedAt: r.joinedAt, presence: (status.get(r.membershipId) ?? "OFFLINE") as "ONLINE" | "AWAY" | "OFFLINE" })) };
   });
 }
 
@@ -636,9 +638,10 @@ export async function listPeople(ctx: AuthContext) {
     const cutoff = new Date(Date.now() - PRESENCE_TTL_MS);
     const presence = await tx.chatPresence.findMany({ where: { organizationId: ctx.organizationId, lastSeenAt: { gt: cutoff } } });
     const status = new Map(presence.map((p) => [p.membershipId, p.status]));
+    const avatars = await avatarUrlsFor(ctx.organizationId, members.map((m) => m.id), tx);
     return {
       items: members
-        .map((m) => ({ membershipId: m.id, name: m.user.name, roleName: m.role.name, presence: (status.get(m.id) ?? "OFFLINE") as "ONLINE" | "AWAY" | "OFFLINE", you: m.id === ctx.membershipId }))
+        .map((m) => ({ membershipId: m.id, name: m.user.name, avatarUrl: avatars.get(m.id) ?? null, roleName: m.role.name, presence: (status.get(m.id) ?? "OFFLINE") as "ONLINE" | "AWAY" | "OFFLINE", you: m.id === ctx.membershipId }))
         .sort((a, b) => a.name.localeCompare(b.name) || a.membershipId.localeCompare(b.membershipId)),
     };
   });
@@ -742,6 +745,8 @@ export interface MessageView {
   seq: number;
   authorMembershipId: string | null;
   authorName: string | null;
+  /** Signed link to the author's profile photo, or null. */
+  authorAvatarUrl: string | null;
   /** Null for a deleted or erased message. Money is hidden according to what the viewer may see. */
   body: string | null;
   deleted: boolean;
@@ -768,6 +773,7 @@ export async function presentMessages(ctx: AuthContext, tx: OrgScopedClient, row
     tx.chatReaction.findMany({ where: { organizationId: org, messageId: { in: ids } }, select: { messageId: true, emoji: true, membershipId: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     namesOf(tx, org, rows.map((r) => r.authorMembershipId)),
   ]);
+  const avatars = await avatarUrlsFor(org, rows.filter((r) => !r.erasedAt).map((r) => r.authorMembershipId), tx);
   const fileIds = [...new Set(attachments.map((a) => a.fileId))];
   const files = fileIds.length ? await tx.file.findMany({ where: { organizationId: org, id: { in: fileIds } }, select: { id: true, name: true, sizeBytes: true, mimeType: true, status: true } }) : [];
   const fileById = new Map(files.map((f) => [f.id, f]));
@@ -809,6 +815,7 @@ export async function presentMessages(ctx: AuthContext, tx: OrgScopedClient, row
       seq: r.seq,
       authorMembershipId: r.erasedAt ? null : r.authorMembershipId,
       authorName: r.authorMembershipId && !r.erasedAt ? (names.get(r.authorMembershipId) ?? null) : null,
+      authorAvatarUrl: r.authorMembershipId && !r.erasedAt ? (avatars.get(r.authorMembershipId) ?? null) : null,
       body: gone ? null : moneyHidden ? textForViewer({ permissionKeys: [] }, r.body) : r.body,
       deleted: r.deletedAt !== null,
       erased: r.erasedAt !== null,

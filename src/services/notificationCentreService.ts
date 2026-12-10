@@ -15,6 +15,7 @@ import { getDeal } from "./dealService";
 import { getLead } from "./leadService";
 import { getTask } from "./taskService";
 import { filterByPreferences } from "./notificationService";
+import { avatarUrlsFor } from "./profileService";
 
 /** The feed looks at this many of the newest rows; retention keeps the table well inside it. */
 const FEED_SCAN_LIMIT = 500;
@@ -78,6 +79,7 @@ async function visibleFeed(ctx: AuthContext, query: NotificationFeedQuery) {
     ? await adminDb.membership.findMany({ where: { organizationId: ctx.organizationId, id: { in: actorIds } }, select: { id: true, user: { select: { name: true } } } })
     : [];
   const actorNames = new Map(actors.map((a) => [a.id, a.user.name]));
+  const actorAvatars = await avatarUrlsFor(ctx.organizationId, actorIds);
   const verdicts = new Map<string, boolean>();
   const out = [];
   for (const row of enabled) {
@@ -98,6 +100,8 @@ async function visibleFeed(ctx: AuthContext, query: NotificationFeedQuery) {
       deepLink: row.link,
       organizationId: row.organizationId,
       actorName: row.actorMembershipId ? (actorNames.get(row.actorMembershipId) ?? null) : null,
+      /** A short-lived signed link to the actor's profile photo, or null (show initials). */
+      actorAvatarUrl: row.actorMembershipId ? (actorAvatars.get(row.actorMembershipId) ?? null) : null,
       read: row.readAt !== null,
       readAt: row.readAt,
       archivedAt: row.archivedAt,

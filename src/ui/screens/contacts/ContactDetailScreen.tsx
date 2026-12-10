@@ -18,9 +18,10 @@ import { SideDrawer } from "../leads/overlay";
 import { MergeDialog } from "../customers/merge/MergeDialog";
 import { RecordExtras } from "../extras/RecordExtras";
 import { ContactDrawer } from "./ContactDrawer";
-import { contactName, initials, ownerName, useContactCaps, useRefreshContacts, type ContactDetail } from "./data";
+import { contactName, ownerName, useContactCaps, useRefreshContacts, type ContactDetail } from "./data";
 import { ReachButtons, useCallLogPrompt } from "./QuickLogPrompt";
 import { LoaderBlock } from "../../components/loader";
+import { Avatar, initialsOf } from "@/ui/components/basics";
 
 interface ActivityItem {
   id: string;
@@ -268,9 +269,7 @@ export function ContactDetailScreen({ contactId }: { contactId: string }) {
       ) : null}
 
       <div className="fb-ct-top">
-        <span className="fb-ct-avatar" aria-hidden="true">
-          {initials(name)}
-        </span>
+        <Avatar name={name} size={64} />
         <div className="fb-ct-top__who">
           <h1 className="fb-ld-title">{name}</h1>
           <div className="fb-ct-top__line">
@@ -340,7 +339,7 @@ export function ContactDetailScreen({ contactId }: { contactId: string }) {
             </div>
             {company ? (
               <Link href={`/o/${orgSlug}/companies/${company.id}`} className="fb-ct-companycard">
-                <span className="fb-ct-companycard__ini">{initials(company.name)}</span>
+                <span className="fb-ct-companycard__ini">{initialsOf(company.name)}</span>
                 <span className="fb-ct-companycard__body">
                   <span className="fb-ct-companycard__name">{company.name}</span>
                   <span className="fb-ct-companycard__sub">{[company.industry as string | null, company.location as string | null].filter(Boolean).join(" · ") || "Open the customer page"}</span>

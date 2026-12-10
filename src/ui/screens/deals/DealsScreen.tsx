@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeftRight, Archive, Ban, Briefcase, Calendar, Clock
 import Link from "next/link";
 import { useState, type DragEvent, type ReactNode } from "react";
 import { useMember } from "../../data/member";
+import { useMemberPhotos } from "../../data/memberPhotos";
 import { getCsvText } from "../../data/client";
 import { describeError } from "../../errors";
 import { csvToPdf, downloadPdf, pdfSubtitle, PdfExportError } from "../leads/pdfExport";
@@ -12,9 +13,10 @@ import { useToast } from "../../components/toast";
 import { usePipelines } from "../commercial/api";
 import { useAllDeals, useHandoffStatuses, useMemberName, useRefData } from "./data";
 import { NewDealDrawer } from "./NewDealDrawer";
-import { dateLong, dealTitle, dealValue, flagsFor, initials, isMasked, kes, ago, num, stageTone, type DealItem, type Flag, type Stage } from "./model";
+import { dateLong, dealTitle, dealValue, flagsFor, isMasked, kes, ago, num, stageTone, type DealItem, type Flag, type Stage } from "./model";
 import { useDealMover, type MoveTarget } from "./useDealMover";
 import { LoaderBlock } from "../../components/loader";
+import { Avatar } from "@/ui/components/basics";
 
 /**
  * F2.04 / P1: the deals board and list. Columns, counts and totals come from the same read the list uses; values the API masks are never
@@ -439,6 +441,7 @@ function DealCard({
   const v = dealValue(d);
   const nameOf = useMemberName();
   const owner = nameOf(d.ownerMembershipId);
+  const photos = useMemberPhotos();
   return (
     <div className="fb-dcard" draggable={movable} data-movable={movable || undefined} data-dragging={dragging || undefined} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="fb-dcard__top">
@@ -476,7 +479,7 @@ function DealCard({
         </div>
       ) : null}
       <div className="fb-dcard__foot">
-        <span className="fb-dcard__avatar" aria-hidden="true">{initials(owner)}</span>
+        <Avatar name={owner} src={photos.forId(d.ownerMembershipId)} size={24} />
         <span className="fb-dcard__owner">{owner}</span>
         <Calendar size={13} aria-hidden="true" />
         <span>{dateLong(d.expectedCloseDate as string | null, zone)}</span>

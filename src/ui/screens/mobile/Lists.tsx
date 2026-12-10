@@ -15,9 +15,10 @@ import { dialLinks, type ContactRow, contactName } from "../contacts/data";
 import { Icon } from "../leads/icons";
 import { leadName, useReference } from "../leads/data";
 import { isOpen, type TaskGroups, type TaskItem } from "../tasks/model";
-import { ago, dueLabel, initialsOf, useFieldWrite } from "./data";
+import { ago, dueLabel, useFieldWrite } from "./data";
 import { useMobile } from "./MobileFrame";
 import { InstallCard } from "./Sheets";
+import { Avatar } from "@/ui/components/basics";
 
 function useDebounced<T>(value: T, ms = 300): T {
   const [v, setV] = useState(value);
@@ -281,9 +282,7 @@ export function TodayScreen() {
               return (
                 <li key={l.id} style={{ listStyle: "none" }}>
                   <Link href={`${base}/record/lead/${l.id}`} className="fb-m-card" style={{ color: "inherit" }}>
-                    <span className="fb-m-avatar fb-m-avatar--orange" aria-hidden="true">
-                      {initialsOf(name)}
-                    </span>
+                    <Avatar name={name} size={40} />
                     <span className="fb-m-card__body">
                       <span className="fb-m-card__title">{name}</span>
                       <span className="fb-m-card__meta">{[l.leadSource?.name, ref.service(l.serviceInterestId)?.name].filter(Boolean).join(" · ")}</span>
@@ -386,9 +385,7 @@ export function CustomersScreen() {
           return (
             <li key={r.key} className="fb-m-card" style={{ listStyle: "none" }}>
               <Link href={r.href} className="fb-m-card__body" style={{ color: "inherit", display: "flex", gap: 12, alignItems: "center" }}>
-                <span className="fb-m-avatar" aria-hidden="true">
-                  {initialsOf(r.name)}
-                </span>
+                <Avatar name={r.name} size={40} />
                 <span style={{ minWidth: 0 }}>
                   <span className="fb-m-card__title">{r.name}</span>
                   <span className="fb-m-card__meta" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

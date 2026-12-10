@@ -527,6 +527,7 @@ rather than being discovered at deploy time.
 - [ ] `CRON_SECRET` set and the scheduler entries from "Scheduled work" installed (`/api/cron/jobs` every 5 minutes or less, `/api/cron/platform-maintenance` daily).
 - [ ] `TRUSTED_PROXY_HOPS` set when behind a proxy (number of trusted proxy hops; when unset `X-Forwarded-For` is ignored).
 - [ ] OAuth client ids and secrets set and `${APP_BASE_URL}/api/integrations/oauth/callback` registered, if mail and calendar connections are offered.
+- [ ] Object storage (AWS S3): `STORAGE_DRIVER=s3` and the `S3_*` values set in Vercel Production **before** deploying, CORS pasted from `docs/STORAGE.md`, and `npm run storage:check` ends with `ALL CHECKS PASSED` (needs the `S3_*` values in your shell; `CHECK_ORIGIN` for another app address).
 - [ ] `APP_BASE_URL` set to the public URL; no dev accounts exist and `ALLOW_DEV_ACCOUNTS` is not set.
 ## Database hosting
 
@@ -591,7 +592,7 @@ One table, covering `.env.example` and every `process.env` read in `src/`. **Pro
 | `PLATFORM_DATABASE_URL` S | required | required | Given (Neon) | `figbloom_platform`, **pooled** host. The platform console fails closed without it. |
 | `APP_DB_ROLE`, `PLATFORM_DB_ROLE` | optional | optional | | Role names; defaults `figbloom_app`, `figbloom_platform`. |
 | `TEST_DATABASE_URL`, `TEST_APP_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL` | never | never | | Test suite only. |
-| `STORAGE_DRIVER` | `s3` (target); **`local` on the MVP test deployment, 11 Nov 2026** | `s3` | Given | Required in production: unset makes the app page shell fail ("STORAGE_DRIVER must be set"). The test deployment uses `local` because no bucket exists yet; files then live in the server's scratch folder and are **lost** (see `docs/MVP_HANDOVER.md` section 0). Replace with `s3` before real use. |
+| `STORAGE_DRIVER` | `s3` (target); **`local` on the MVP test deployment, 11 Nov 2026** | `s3` | Given | Required in production: unset makes the app page shell fail ("STORAGE_DRIVER must be set"). The test deployment uses `local` because no bucket exists yet; files then live in the server's scratch folder and are **lost** (see `docs/MVP_HANDOVER.md` section 0). Replace with `s3` before real use. **From P2-04 the app refuses to boot in production unless this is `s3` and the `S3_*` values are set** (`src/storage/durableStorageGuard.ts`); AWS S3 values and the `npm run storage:check` live check are in `docs/STORAGE.md`. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | required | required | Given | AWS example: `https://s3.<region>.amazonaws.com`. Preview uses its own bucket. |
 | `S3_ACCESS_KEY_ID` S, `S3_SECRET_ACCESS_KEY` S | required | required | Given | Key limited to this bucket (`docs/STORAGE.md`). |
 | `S3_FORCE_PATH_STYLE` | `false` | `false` | Given | Virtual-hosted style on Amazon S3. |

@@ -46,6 +46,26 @@ describe("no direct fetch in screens (F1.06)", () => {
   });
 });
 
+describe("pictures of people go through the shared Avatar (P2-05)", () => {
+  // The only places allowed to write an <img> in the app: the shared Avatar itself, and four that are not a person's photo.
+  const exempt = [
+    "src/ui/components/basics.tsx", // the shared Avatar
+    "src/ui/screens/extras/Attachments.tsx", // an attachment preview
+    "src/ui/screens/preferences/ProfileTab.tsx", // the crop preview before a photo is saved
+    "src/ui/screens/settings/OrganisationProfile.tsx", // the organisation logo
+    "src/ui/shell/TopBar.tsx", // the organisation logo
+  ];
+  const writers = [...walk("src/app", (p) => p.startsWith("src/app/api")), ...walk("src/ui")].filter((f) => /<img\b/.test(readFileSync(f, "utf8")));
+
+  it("no screen draws a person's photo with its own <img>; use <Avatar> from @/ui", () => {
+    expect(writers.filter((f) => !exempt.includes(f)), "Use <Avatar name src size> so the photo falls back to initials and refreshes with the rest.").toEqual([]);
+  });
+
+  it("every exemption still needs it (the list only shrinks)", () => {
+    expect(exempt.filter((f) => !writers.includes(f)), "Remove these from the exempt list above.").toEqual([]);
+  });
+});
+
 describe("the frozen sign-in pages (hard rule 1)", () => {
   // sha256 of each file's text with line endings normalised, recorded when the design was approved (27 Oct 2026); login/page.tsx and login/LoginForm.tsx updated on 29 Oct 2026 with Given's approval, to list the dev Super Admin beside the other dev chips (dev-only). A change to any of them fails here;
   // it needs Given's and Michael's say-so, and a deliberate update of this table in the same change.

@@ -5,8 +5,9 @@ import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { fetchSecurity } from "./api";
 import { dateShort, PageHead, SliceGate, StatusPill } from "./kit";
-import { adminEmailOk, canRemoveAdmin, initials, MIN_ADMINS, nameFromEmail } from "./logic";
+import { adminEmailOk, canRemoveAdmin, MIN_ADMINS, nameFromEmail } from "./logic";
 import { usePlatform } from "./store";
+import { Avatar } from "@/ui/components/basics";
 
 /**
  * PL10 Platform admins (GET /api/platform/admins): at least two active, always (the API refuses to go below). Inviting, removing and recovering ask
@@ -53,7 +54,7 @@ export function PlatformAdmins() {
         <section className="fb-pl-card fb-pl-card--flush" aria-label="Platform admins">
           {state.admins.map((a) => (
             <div key={a.id} className="fb-pl-admin">
-              <span className="fb-pl-admin-av" aria-hidden="true">{initials(a.name)}</span>
+              <Avatar name={a.name} size={34} />
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ fontWeight: 700 }}>
                   {a.name}

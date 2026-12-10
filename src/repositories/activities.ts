@@ -83,6 +83,8 @@ export async function listActivities(
 export async function listActivitiesWithCount(
   organizationId: string,
   filters: ListActivitiesFilters,
+  /** Runs in the same transaction, after the page is read (for example to look up author pictures without a second connection). */
+  afterLoad?: (tx: OrgScopedClient, items: { authorMembershipId: string }[]) => Promise<void>,
 ) {
   return withOrgContext(organizationId, async (tx) => {
     const where = {
@@ -99,6 +101,7 @@ export async function listActivitiesWithCount(
       skip: filters.skip,
     });
     const total = await tx.activity.count({ where });
+    if (afterLoad) await afterLoad(tx, items);
     return { items, total };
   });
 }

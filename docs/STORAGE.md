@@ -1,18 +1,18 @@
 # File storage and antivirus (FIG-1257, P1.13)
 
-Uploaded files live in a private S3-compatible object store. The app reaches it only through the storage layer (`src/storage/`) and its signed links. The same S3 driver runs everywhere; only the environment values change. Local now, Amazon S3 when we move to AWS.
+Uploaded files live in a private S3-compatible object store. The app reaches it only through the storage layer (`src/storage/`) and its signed links. The same S3 driver runs everywhere; only the environment values change. MinIO locally, AWS S3 in production (decided 9 Dec 2026).
 
 ## What the app needs
 
 | Variable | Meaning |
 |---|---|
 | `STORAGE_DRIVER` | `s3` (the `local` driver is for development without a store). |
-| `S3_ENDPOINT` | Origin of the S3 API, as the server reaches it. |
+| `S3_ENDPOINT` | Optional; leave unset on AWS S3. Origin of the S3 API for MinIO or another S3-compatible store, as the server reaches it. |
 | `S3_PUBLIC_ENDPOINT` | Optional. Origin a browser reaches the store at. When set, the signed upload and download links are built and signed for this host; every server-side call (put, get, head, delete) still uses `S3_ENDPOINT`. Needed when the two differ, for example the Docker staging stack (`http://localhost:59100` for the host, `http://objectstore:8333` inside Docker). Must be an http(s) URL; unset means links use `S3_ENDPOINT`. |
-| `S3_REGION` | Signing region. |
-| `S3_BUCKET` | Bucket name (private). |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Credentials of the app's storage identity. From a secret manager, never committed. |
-| `S3_FORCE_PATH_STYLE` | `true` for a local store; `false` for Amazon S3 virtual-hosted style (`true` also works there). |
+| `S3_REGION` | Required. Signing region (the bucket's region on AWS). |
+| `S3_BUCKET` | Required. Bucket name (private). |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Required. Credentials of the app's storage identity. From a secret manager, never committed. |
+| `S3_FORCE_PATH_STYLE` | Optional. `true` for MinIO or another local store; not needed on AWS S3. |
 | `CLAMD_HOST`, `CLAMD_PORT` | The ClamAV daemon (default port 3310). See the antivirus section. |
 
 ## Local (this computer)
@@ -42,7 +42,7 @@ CLAMD_PORT=53310
 
 Two private buckets are created at start: `figbloom-crm-dev` and `figbloom-crm-test` (used by the tests). Ports are bound to 127.0.0.1 only.
 
-## Staging and Amazon S3 later
+## Staging and Amazon S3
 
 Same variables, different values. Nothing in the code changes.
 
@@ -55,6 +55,67 @@ Same variables, different values. Nothing in the code changes.
 | Credentials | dev-only, in the compose file | staging-only, secret manager | an IAM identity limited to the one bucket |
 
 Staging and production credentials are never the same as each other or as the local ones. The staging values go in `.env.staging.example`'s names (`docs/STAGING.md`).
+
+## AWS S3 now (P2-04, decided 9 Dec 2026, `DECISIONS 11.10.5`)
+
+File storage is plain AWS S3. The earlier choice of Cloudflare R2 (8 Dec 2026, `DECISIONS 11.10.4`) was superseded on 9 Dec 2026 because the organisation already has AWS. The `s3` driver needs no code change. MinIO stays the local development store.
+
+| Variable | Value on AWS S3 |
+|---|---|
+| `STORAGE_DRIVER` | `s3` |
+| `S3_REGION` | the bucket's region, for example `eu-central-1` |
+| `S3_BUCKET` | `figbloom-crm-prod` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | the access key of an IAM user limited to that one bucket |
+| `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE` | **not set** on AWS (only for MinIO or another S3-compatible store) |
+
+### What Given does (about 30 minutes, in this order)
+
+1. **Choose the AWS account and region with the team lead.** Recommended region: `eu-central-1` (Frankfurt), next to the Neon database. Ask the team lead which region the organisation's AWS account uses as its standard, and use that if there is one.
+2. **Create the S3 bucket** `figbloom-crm-prod` in that region. Turn **Block all public access** ON (all four boxes). Default encryption: **SSE-S3**. Versioning is optional (it helps recover a wrongly deleted file but keeps old copies and costs more).
+3. **Paste the CORS rules:** bucket > Permissions > Cross-origin resource sharing (CORS) > Edit, paste the JSON below (also in `ops/storage/s3-cors.json`) and save.
+4. **Create an IAM user** for the app: programmatic access only, **no console access**. Attach the policy in `ops/storage/s3-iam-policy.json` (it allows `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on the objects of `figbloom-crm-prod`, and `s3:ListBucket` on the bucket, and nothing else; change the bucket name in it if yours differs). Create an **access key** for this user (use case: application running outside AWS). Copy the Access Key ID and the Secret Access Key now: the secret is shown once.
+5. **In Vercel** (project > Settings > Environment Variables, **Production**), add as secrets, **before** deploying this change or the new deployment refuses to start: `STORAGE_DRIVER=s3`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. Do **not** add `S3_ENDPOINT` or `S3_FORCE_PATH_STYLE`. **Remove** `STORAGE_LOCAL_DIR` and `STORAGE_SIGNING_SECRET`. Keep `ANTIVIRUS_MODE=builtin-only` until a ClamAV host exists.
+6. **Check it.** On your computer, put the same `S3_*` values in your shell (never in a committed file) and run `npm run storage:check`. Fix any FAIL line it prints (each says what to change) and run it again until it ends with `ALL CHECKS PASSED`.
+7. **Redeploy and test in the app:** upload a file to a deal, download it in a second browser session, run an export, set a profile photo, then redeploy once more and confirm the files are still there.
+
+Later option: if the app itself moves to AWS, replace the access key with an IAM role attached to the compute (no keys at all) and remove `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`; that needs a small driver change to use the default AWS credential chain, so raise it as its own issue.
+
+The check never prints a secret and leaves nothing behind (its test object lives under `_storage-check/` and is deleted at the end).
+
+### Check it: `npm run storage:check`
+
+Runs against the real bucket using the `S3_*` variables (`CHECK_ORIGIN` overrides the app address it tests CORS for; default `https://figbloom-crm.vercel.app`; code in `scripts/storage-check.ts` and `scripts/lib/storageCheck.ts`, unit test `tests/storageCheck.test.ts`). On AWS it needs `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` only. Steps, each printed as PASS or FAIL with a plain fix:
+
+1. The required `S3_*` values are present (same rule as the boot guard; names only).
+2. PUT a tiny object through a signed upload link, as the browser does.
+3. GET it back through a signed download link and compare the bytes.
+4. CORS preflight (`OPTIONS` with the app's `Origin`) allows `PUT` (with `Content-Type`) and `GET`.
+5. Delete the test object.
+
+It exits non-zero when any step fails.
+
+### CORS for the bucket (ready to paste)
+
+The signed upload link signs only the `Content-Type` header, and a browser `PUT` sends exactly that one header, so it is the only header to allow. Downloads are plain `GET` navigations or fetches. Remove the `http://localhost:3000` line if you do not test uploads from a local dev server against this bucket.
+
+```json
+[
+  {
+    "AllowedOrigins": [
+      "https://figbloom-crm.vercel.app",
+      "http://localhost:3000"
+    ],
+    "AllowedMethods": ["GET", "PUT", "HEAD"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag", "Content-Length"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+If the app later gets another address (a custom domain), add it to `AllowedOrigins` exactly, with no trailing slash, and run `CHECK_ORIGIN=https://that.address npm run storage:check`.
+
+**Production refuses to boot without the bucket.** With `FIGBLOOM_ENVIRONMENT=production`, the app exits at start when `STORAGE_DRIVER` is not `s3` or a required `S3_*` value is blank (`src/storage/durableStorageGuard.ts`, test `tests/durableStorageGuard.test.ts`). The message names the missing variable, never a value. Set the new values first, then deploy this change, or the deployment will not start.
 
 ## The bucket must be private
 
@@ -97,7 +158,7 @@ Note: ClamAV matches the EICAR test file as a whole file, so it is found when th
 
 * Create the staging object store, bucket and its identity, and put the keys in the secret manager.
 * Provide the staging and production ClamAV hosts and set `CLAMD_HOST`.
-* Later: create the Amazon S3 bucket (Block Public Access on, encryption on) and its single-bucket identity.
+* Create the AWS S3 bucket (Block Public Access on, encryption on) and its single-bucket IAM user, as in the checklist above.
 
 ## Staging verification, 4 Nov 2026
 

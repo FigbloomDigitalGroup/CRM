@@ -13004,6 +13004,12 @@
                         "null"
                       ]
                     },
+                    "authorAvatarUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "body": {
                       "type": [
                         "string",
@@ -52705,6 +52711,12 @@
                               "null"
                             ]
                           },
+                          "authorAvatarUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "body": {
                             "type": [
                               "string",
@@ -52878,6 +52890,12 @@
                       "type": "string"
                     },
                     "authorName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "authorAvatarUrl": {
                       "type": [
                         "string",
                         "null"

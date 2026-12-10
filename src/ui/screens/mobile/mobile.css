@@ -54,8 +54,6 @@ button.fb-m-card, a.fb-m-card { cursor: pointer; width: 100%; min-height: 56px; 
 .fb-m-list { display: flex; flex-direction: column; gap: 8px; }
 .fb-m-empty { padding: 22px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-align: center; color: var(--text-2); font-size: 14px; }
 .fb-m-avatar { flex: none; width: 40px; height: 40px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-text); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; padding: 0; }
-.fb-m-avatar--orange { background: var(--orange-soft); color: var(--orange-text); }
-.fb-m-avatar--big { width: 72px; height: 72px; font-size: 24px; }
 .fb-m-temp { flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; padding: 3px 8px; border-radius: 999px; }
 .fb-m-temp--HOT { background: var(--red-soft); color: var(--red); }
 .fb-m-temp--WARM { background: var(--orange-soft); color: var(--orange-text); }

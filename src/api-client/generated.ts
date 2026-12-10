@@ -1739,6 +1739,7 @@ export interface Operations {
     response: {
       id: string;
       authorName: string | null;
+      authorAvatarUrl?: string | null;
       body: string | null;
       deleted: boolean;
       edited: boolean;
@@ -6897,6 +6898,7 @@ export interface Operations {
       comments: Array<{
         id: string;
         authorName: string | null;
+        authorAvatarUrl?: string | null;
         body: string | null;
         deleted: boolean;
         edited: boolean;
@@ -6920,6 +6922,7 @@ export interface Operations {
     response: {
       id: string;
       authorName: string | null;
+      authorAvatarUrl?: string | null;
       body: string | null;
       deleted: boolean;
       edited: boolean;
