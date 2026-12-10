@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useApi } from "../data/hooks";
+import { followLogoutUrl } from "../data/signOut";
 
 /** The card at the foot of the sidebar: your initial, name, role and a sign-out button. Collapses to the initial alone. */
 export function SidebarUser({ name, roleName }: { name: string; roleName: string }) {
@@ -13,11 +14,14 @@ export function SidebarUser({ name, roleName }: { name: string; roleName: string
 
   async function signOut() {
     setBusy(true);
+    let leaving = false;
     try {
-      await api.call("logout", { params: {} });
+      leaving = followLogoutUrl(await api.call("logout", { params: {} }));
     } finally {
-      router.push("/login");
-      router.refresh();
+      if (!leaving) {
+        router.push("/login");
+        router.refresh();
+      }
     }
   }
 

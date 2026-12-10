@@ -22,7 +22,10 @@ FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate
-RUN npm run build
+# Extra Node options for the build only, e.g. a bigger heap in CI (`--build-arg BUILD_NODE_OPTIONS=--max-old-space-size=6144`).
+# Empty by default, so a plain `docker build` is unchanged; the runner stage below never sees it.
+ARG BUILD_NODE_OPTIONS=""
+RUN NODE_OPTIONS="${BUILD_NODE_OPTIONS}" npm run build
 
 FROM base AS runner
 ENV NODE_ENV=production
@@ -34,6 +37,10 @@ COPY package.json next.config.js ./
 COPY config ./config
 COPY prisma ./prisma
 COPY scripts ./scripts
+# The admin scripts (provision-organization, notifications-sweep, export, offboard...) run with tsx and import the app's
+# own code, so the image carries the source and the path aliases too (the server itself runs the built .next).
+COPY src ./src
+COPY tsconfig.json ./
 COPY docker/entrypoint.sh ./docker/entrypoint.sh
 RUN chmod +x docker/entrypoint.sh
 

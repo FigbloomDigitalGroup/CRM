@@ -261,6 +261,18 @@
       "category": "identity"
     },
     {
+      "file": "src/services/accountSwitchService.ts",
+      "model": "membership",
+      "count": 1,
+      "category": "identity"
+    },
+    {
+      "file": "src/services/accountSwitchService.ts",
+      "model": "organization",
+      "count": 1,
+      "category": "identity"
+    },
+    {
       "file": "src/services/activityService.ts",
       "model": "deal",
       "count": 1,
@@ -691,6 +703,12 @@
       "model": "organizationSetting",
       "count": 3,
       "category": "tenant-data"
+    },
+    {
+      "file": "src/services/figbloomCompanyService.ts",
+      "model": "membership",
+      "count": 1,
+      "category": "identity"
     },
     {
       "file": "src/services/fileService.ts",
@@ -1365,6 +1383,42 @@
       "category": "tenant-data"
     },
     {
+      "file": "src/services/platformConsoleService.ts",
+      "model": "auditEvent",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformConsoleService.ts",
+      "model": "company",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformConsoleService.ts",
+      "model": "deal",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformConsoleService.ts",
+      "model": "lead",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformConsoleService.ts",
+      "model": "membership",
+      "count": 3,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformConsoleService.ts",
+      "model": "organization",
+      "count": 2,
+      "category": "platform"
+    },
+    {
       "file": "src/services/platformDataRequestService.ts",
       "model": "$adminDb-escape",
       "count": 7,
@@ -1419,6 +1473,42 @@
       "category": "platform"
     },
     {
+      "file": "src/services/platformEventsService.ts",
+      "model": "$adminDb-escape",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformEventsService.ts",
+      "model": "$tx-escape",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformEventsService.ts",
+      "model": "membership",
+      "count": 2,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformEventsService.ts",
+      "model": "organization",
+      "count": 7,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformEventsService.ts",
+      "model": "organizationSetting",
+      "count": 3,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformEventsService.ts",
+      "model": "role",
+      "count": 1,
+      "category": "platform"
+    },
+    {
       "file": "src/services/platformFlagsService.ts",
       "model": "$tx-escape",
       "count": 2,
@@ -1428,6 +1518,48 @@
       "file": "src/services/platformFlagsService.ts",
       "model": "organizationSetting",
       "count": 2,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformLinkService.ts",
+      "model": "membership",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformLinkService.ts",
+      "model": "organization",
+      "count": 4,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformLinkService.ts",
+      "model": "session",
+      "count": 1,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformMemberChangedService.ts",
+      "model": "membership",
+      "count": 9,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformMemberChangedService.ts",
+      "model": "role",
+      "count": 4,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformMembersService.ts",
+      "model": "membership",
+      "count": 4,
+      "category": "platform"
+    },
+    {
+      "file": "src/services/platformMembersService.ts",
+      "model": "organization",
+      "count": 1,
       "category": "platform"
     },
     {

@@ -9,6 +9,7 @@ import { DateTimeField } from "../../components/forms";
 import { defaultFollowUp } from "../../components/dateTimeZone";
 import { useAppearanceOptional } from "../../theme/ThemeProvider";
 import { useApi, useApiQuery } from "../../data/hooks";
+import { followLogoutUrl } from "../../data/signOut";
 import { newIdempotencyKey } from "../../data/client";
 import { connectivity } from "../../data/connectivity";
 import { useMember } from "../../data/member";
@@ -602,11 +603,14 @@ export function MoreSheet({ identity, onClose, onQueue }: { identity: IdentityIn
   }
 
   async function signOut() {
+    let leaving = false;
     try {
-      await api.call("logout", { params: {} });
+      leaving = followLogoutUrl(await api.call("logout", { params: {} }));
     } finally {
-      router.push("/login");
-      router.refresh();
+      if (!leaving) {
+        router.push("/login");
+        router.refresh();
+      }
     }
   }
 

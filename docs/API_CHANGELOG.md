@@ -14,6 +14,12 @@ To change the API on purpose:
 A change that removes or renames a path, field or enum value, narrows what a role may do, or makes an optional field required is **breaking** and
 needs a new major version (`API_VERSION` in `src/api/openapi.ts`). Additions are minor. Wording-only and documentation changes are patches.
 
+## 1.1.0, addendum — Figbloom sign-in, platform link and the account switch (10 Dec 2026, merge of `main` into `dev-given`)
+
+Additive, non-breaking. One new operation, `POST /api/auth/figbloom-switch` (`switchFigbloomAccount`): the Figbloom bar saw the portal signed in as another account, and the answer says where to sign in again as it. It answers 404 while the bar or automatic Figbloom sign-in is off, and 409 `ACCOUNT_SWITCH_REFUSED` when the switch is not allowed. `POST /api/auth/logout` may now carry an extra `logoutUrl` when Figbloom sign-in is on; `{ ok: true }` is unchanged otherwise. `POST /api/auth/accept-invite` may carry an extra `notice`. The Figbloom platform's own routes (`/api/platform/*` with `x-platform-secret`, `/api/platform/decisions`, `/api/platform/events`) are server-to-server and are not part of this contract; `GET` and `POST /api/platform/organizations` serve both CRM's own console (a session) and Figbloom's console (the secret header).
+
+contract-hash: 1c43c27331d1483d736dfd8c57e9b2e887faa3c42c7baa2cfe52c2d483bef6b3
+
 ## 1.1.0, addendum — profile photos beside other people (8 Dec 2026, FIG-1588)
 
 Additive, non-breaking. Other people's profile photos now come with the person wherever they appear. Each field is a short-lived signed link (300 seconds, same helper as the member lists) or `null` when the person has no photo (show initials). New fields: `actorAvatarUrl` on notification items (`GET /notifications`); `authorAvatarUrl` on comments (`GET`/`POST`/`PATCH` comments), on chat messages and on activity and timeline entries (`GET /activities`); `avatarUrl` on chat channel members (`GET /chat/channels/{id}/members`) and on `GET /chat/people`. Comments are described in the contract (optional nullable `authorAvatarUrl`); the other responses are derived shapes and carry the field at run time. Erased chat messages carry `null`. No other field changed and no masking rule moved.

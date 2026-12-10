@@ -5,6 +5,5 @@
  */
 export const ROUTE_ALLOW_LIST: Record<string, string> = {
   "/accept-invite": "Frozen auth page, opened from the invitation email link (token in the URL), never from inside the app.",
-  "/reset-password": "Frozen auth page, opened from the password-reset email link (token in the URL), never from inside the app.",
   "/dev-sentry-test": "Developer-only page for checking error reporting by typed URL; not part of the product navigation.",
 };

@@ -154,6 +154,9 @@ model User {
   name               String
   phone              String?
   passwordHash       String?    @map("password_hash")
+  /// The person's Figbloom account (Cognito customers pool `sub`), set when Figbloom sign-in is on
+  /// (ERP/CRM_COGNITO_CONTRACT.md). CRM then holds no password: Figbloom does.
+  identitySub        String?    @unique @map("identity_sub")
   status             UserStatus @default(ACTIVE)
   createdAt          DateTime   @default(now()) @map("created_at")
   updatedAt          DateTime   @updatedAt @map("updated_at")
@@ -284,8 +287,9 @@ model Role {
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
 
-  memberships     Membership[]
-  rolePermissions RolePermission[]
+  memberships                   Membership[]
+  membershipsBeforeCompanyAdmin Membership[]     @relation("RoleBeforeCompanyAdmin")
+  rolePermissions               RolePermission[]
 
   @@map("roles")
 }
@@ -362,12 +366,21 @@ model Membership {
   avatarFileId              String?          @map("avatar_file_id")
   avatarCrop                Json?            @map("avatar_crop")
   avatarUpdatedAt           DateTime?        @map("avatar_updated_at")
+  /// Management given by the company level (platform.member.changed is_admin, or a switch-on as an Owner or Admin),
+  /// and the role it replaced: is_admin:false undoes only that. A role change inside CRM clears both.
+  /// `companyAdminAt` (with `companyAdminDeliveryId`) records the latest processed `platform.member.changed` `occurred_at` to ignore stale/out-of-order events.
+  adminFromCompany          Boolean          @default(false) @map("admin_from_company")
+  roleBeforeCompanyAdminId  String?          @map("role_before_company_admin_id")
+  companyAdminAt            DateTime?        @map("company_admin_at")
+  /// Delivery id of that latest event: breaks ties between different events with the same `occurred_at`.
+  companyAdminDeliveryId    String?          @map("company_admin_delivery_id")
   createdAt                 DateTime         @default(now()) @map("created_at")
   updatedAt                 DateTime         @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                   User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role                   Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  roleBeforeCompanyAdmin Role?        @relation("RoleBeforeCompanyAdmin", fields: [roleBeforeCompanyAdminId], references: [id], onDelete: SetNull)
 
   ownedCompanies           Company[]                   @relation("CompanyOwner")
   createdCompanies         Company[]                   @relation("CompanyCreatedBy")
@@ -3938,4 +3951,52 @@ model MeetingTranscript {
 
   @@index([organizationId, membershipId, createdAt])
   @@map("meeting_transcripts")
+}
+
+/// Figbloom platform (ERP/CRM_PLATFORM_CONTRACT.md): what still has to be sent to the platform. One row per entity;
+/// sent right away when it changes, retried with backoff by `npm run platform:sync` while it fails. Only the
+/// schema-owner connection touches these three tables (the app role is revoked; RLS on with no policy).
+model PlatformSyncQueue {
+  id            String   @id @default(uuid())
+  /// "organization" (its tenant goes with it), "member" (one person in one organisation, platformMembersService.ts) or
+  /// "added_email" (a "You've been added" email owed, platformEventsService.ts)
+  entityKind    String   @map("entity_kind")
+  /// Organization.id; for "member" and "added_email", "<Organization.id>:<User.id>"
+  localId       String   @map("local_id")
+  /// For "member": the person's Figbloom sub when the change was queued (kept if their account goes meanwhile).
+  payload       Json     @default("{}")
+  /// Goes up when a newer change arrives while a send is on its way: that send then sends again.
+  version       Int      @default(0)
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  lastError     String?  @map("last_error")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([entityKind, localId])
+  @@index([nextAttemptAt])
+  @@map("platform_sync_queue")
+}
+
+/// The platform's ID for something CRM registered. entity_kind "organization": the platform organisation; "tenant":
+/// the platform company (tenant) of a CRM organisation, unique per platform company (a partial unique index,
+/// migration 20261206100000_platform_portal_stage1).
+/// Prisma can't describe a partial index: platform_links_tenant_platform_id_key is kept by hand in that migration. A
+/// future `prisma migrate dev` may offer to drop it; keep it (tests/platformPortalStage1.test.ts fails if it is gone).
+model PlatformLink {
+  entityKind String   @map("entity_kind")
+  localId    String   @map("local_id")
+  platformId String   @map("platform_id")
+  linkedAt   DateTime @default(now()) @map("linked_at")
+
+  @@id([entityKind, localId])
+  @@map("platform_links")
+}
+
+/// Decision deliveries already applied (x-figbloom-delivery), so a repeated delivery changes nothing.
+model PlatformDelivery {
+  deliveryId String   @id @map("delivery_id")
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  @@map("platform_deliveries")
 }

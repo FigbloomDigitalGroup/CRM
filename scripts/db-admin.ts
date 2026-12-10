@@ -227,6 +227,11 @@ async function grantRole(): Promise<void> {
     for (const table of APP_ROLE_NO_ACCESS_CREDENTIAL_TABLES) {
       await client.query(`REVOKE ALL ON ${ident(table)} FROM ${ident(APP_ROLE)}`);
     }
+    // ERP/CRM_PLATFORM_CONTRACT.md: the Figbloom platform link (queue, links, received decisions) is run by the
+    // schema-owner connection only; the tenant-facing role never sees it.
+    for (const table of ["platform_sync_queue", "platform_links", "platform_deliveries"]) {
+      await client.query(`REVOKE SELECT, INSERT, UPDATE, DELETE ON ${ident(table)} FROM ${ident(APP_ROLE)}`);
+    }
     await client.query(
       `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ident(APP_ROLE)}`,
     );
@@ -272,7 +277,7 @@ async function grantRole(): Promise<void> {
       console.log(`Granted "${PLATFORM_ROLE}" its platform tables and the counts view only.`);
     }
     console.log(
-      `Granted table privileges to "${APP_ROLE}" (audit_events remains append-only; website_lead_request_log, auth_rate_limit_attempts and platform_identities are restricted; users is column-limited and password_reset_tokens is closed).`,
+      `Granted table privileges to "${APP_ROLE}" (audit_events remains append-only; website_lead_request_log, auth_rate_limit_attempts, platform_identities and the platform link tables are restricted; users is column-limited and password_reset_tokens is closed).`,
     );
   } finally {
     await client.end();

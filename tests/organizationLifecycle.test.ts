@@ -198,13 +198,15 @@ describe("enforcement in the tenant app", () => {
     await expect(resolveRequestContext(org.slug, jar, { allowOffboarding: true })).rejects.toMatchObject({ state: "OFFBOARDED" });
   });
 
-  it("public keys of a suspended organisation stop working too (the website form), and work again after reactivation", async () => {
+  it("public keys: a suspended organisation keeps collecting website leads (Mike, 2026-11-19); one that is leaving or gone stops, and reactivation restores it", async () => {
     const { org } = await organisationWithManager();
     const { generateWebsiteApiKey, resolveWebsitePublicContext } = await import("../src/auth/websiteApiKey");
     const key = generateWebsiteApiKey();
     await adminDb.websiteApiKey.create({ data: { organizationId: org.id, keyHash: key.keyHash, keyPrefix: key.keyPrefix } });
     expect((await resolveWebsitePublicContext(org.slug, key.plaintext)).organizationId).toBe(org.id);
     await move(org.id, "suspend");
+    expect((await resolveWebsitePublicContext(org.slug, key.plaintext)).organizationId).toBe(org.id);
+    await move(org.id, "offboard");
     await expect(resolveWebsitePublicContext(org.slug, key.plaintext)).rejects.toThrow(/Invalid or missing API key/);
     await move(org.id, "reactivate");
     expect((await resolveWebsitePublicContext(org.slug, key.plaintext)).organizationId).toBe(org.id);

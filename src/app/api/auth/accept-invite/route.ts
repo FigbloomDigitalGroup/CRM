@@ -44,9 +44,9 @@ export async function POST(request: Request) {
       setPendingTwoStepCookie(pending, result.challengeToken, result.challengeExpiresAt);
       return pending;
     }
-    const { token, expiresAt, userId, organizationSlug } = result;
+    const { token, expiresAt, userId, organizationSlug, notice } = result;
 
-    const response = NextResponse.json({ userId, organizationSlug });
+    const response = NextResponse.json({ userId, organizationSlug, ...(notice ? { notice } : {}) });
     setSessionCookie(response, token, expiresAt);
     return response;
   });

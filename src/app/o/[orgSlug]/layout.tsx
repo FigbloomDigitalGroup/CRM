@@ -1,10 +1,16 @@
 import "@/ui/ui.css";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { BRAND } from "@/app/_shared/brandAssets";
 import { redirect } from "next/navigation";
-import { OrganizationUnavailableError, UnauthorizedError } from "@/auth/errors";
+import { OrganizationUnavailableError, NoActiveMembershipError, UnauthorizedError } from "@/auth/errors";
 import { resolveRequestContext, resolveUserContext } from "@/auth/requestContext";
 import { unauthenticatedLanding } from "@/auth/twoStep/pending";
+import { CRM_URL_HEADER, SWITCH_PAUSE_COOKIE, switchPathFor } from "@/auth/figbloom/accountSwitch";
+import { barScriptUrl, figbloomBarEnabled, portalHomeUrl } from "@/auth/figbloom/bar";
+import { SESSION_COOKIE_NAME } from "@/auth/session";
+import { linkSwitchWanted } from "@/services/accountSwitchService";
+import { figbloomSubOf } from "@/services/figbloomSignInService";
+import { platformTenantIdOf } from "@/services/platformLinkService";
 import { isFeatureEnabled } from "@/services/featureService";
 import { getMemberContext } from "@/services/meContextService";
 import { MemberProvider } from "@/ui/data/member";
@@ -20,6 +26,7 @@ import { GlobalSearch } from "@/ui/screens/home/Search";
 import { ApiProvider } from "@/ui/data/hooks";
 import { OrgSwitcher } from "@/ui/screens/orgside/OrgSwitcher";
 import { SuspendedScreen } from "@/ui/screens/orgside/SuspendedScreen";
+import { FigbloomBar, type FigbloomBarProps } from "./_shared/FigbloomBar";
 
 /** `cover` lets the phone layout's bottom bar and sheets sit above the home indicator (env(safe-area-inset-bottom)). The sign-in pages are unaffected. */
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" } as const;
@@ -59,6 +66,17 @@ export default async function OrgLayout({
           </ApiProvider>
         </ThemeProvider>
       );
+    }
+    // a link from Figbloom to an organisation this person isn't in: switch to the account Figbloom is signed in as
+    // (src/auth/figbloom/accountSwitch.ts), once per 5 minutes; otherwise the "no access" below, as before
+    if (err instanceof NoActiveMembershipError) {
+      const next = (await headers()).get(CRM_URL_HEADER);
+      const jar = await cookies();
+      const to = switchPathFor(next);
+      const wanted =
+        !!to &&
+        (await linkSwitchWanted({ token: jar.get(SESSION_COOKIE_NAME)?.value, paused: !!jar.get(SWITCH_PAUSE_COOKIE)?.value, next }));
+      if (to && wanted) redirect(to);
     }
     return (
       <div className="auth-shell">
@@ -102,7 +120,15 @@ export default async function OrgLayout({
       }
     : null;
 
-  return (
+  // the Figbloom bar (ERP PORTAL_CONTRACT.md 5), only while FIGBLOOM_BAR=on; with it off the page is exactly as before
+  let bar: FigbloomBarProps | null = null;
+  if (figbloomBarEnabled()) {
+    const company = await platformTenantIdOf(ctx.organizationId).catch(() => null);
+    const userSub = await figbloomSubOf(me.user.id).catch(() => null);
+    bar = { scriptUrl: barScriptUrl(), homeUrl: portalHomeUrl(), userSub, userEmail: me.user.email, company };
+  }
+
+  const shell = (
     <ThemeProvider initialLook={look} initialDensity={me.preferences?.density}>
       <NoFlashScript />
       {/* FIG-1591: remembers the theme key on this device so the sign-in pages follow the colour (nothing else is stored). */}
@@ -156,5 +182,13 @@ export default async function OrgLayout({
       </AppShell>
       </MemberProvider>
     </ThemeProvider>
+  );
+  if (!bar) return shell;
+  // the bar on top (48 pixels kept for it from the first paint), CRM's own sidebar and pages under it
+  return (
+    <>
+      <FigbloomBar {...bar} />
+      {shell}
+    </>
   );
 }

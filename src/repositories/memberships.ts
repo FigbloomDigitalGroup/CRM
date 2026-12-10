@@ -64,6 +64,8 @@ export async function removeMembership(
       removedByMembershipId: actorMembershipId ?? null,
       inviteTokenHash: null,
       inviteTokenExpiresAt: null,
+      adminFromCompany: false,
+      roleBeforeCompanyAdminId: null,
     },
   });
 }
@@ -295,6 +297,8 @@ export async function upsertPendingInvite(input: {
     deactivatedByMembershipId: null,
     removedAt: null,
     removedByMembershipId: null,
+    adminFromCompany: false,
+    roleBeforeCompanyAdminId: null,
   };
   return adminDb.membership.upsert({
     where: {
@@ -397,7 +401,8 @@ export async function setInviteToken(
 export async function setMembershipRole(membershipId: string, roleId: string) {
   return adminDb.membership.update({
     where: { id: membershipId },
-    data: { roleId },
+    // a role chosen inside CRM is CRM's own: the company level no longer takes it back (platformMemberChangedService.ts)
+    data: { roleId, adminFromCompany: false, roleBeforeCompanyAdminId: null },
   });
 }
 

@@ -30,10 +30,15 @@ describe("production durable storage guard (P2-04)", () => {
     expect(() => assertDurableStorage({ ...PROD, ...S3 })).not.toThrow();
   });
 
-  it("requires the four AWS values and treats S3_ENDPOINT as optional", () => {
-    for (const name of ["S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const) {
+  it("requires region and bucket, treats the key pair as both-or-neither and S3_ENDPOINT as optional", () => {
+    for (const name of ["S3_REGION", "S3_BUCKET"] as const) {
       expect(() => assertDurableStorage({ ...PROD, ...S3, [name]: undefined })).toThrow(new RegExp(`${name} not set`));
     }
+    for (const name of ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const) {
+      expect(() => assertDurableStorage({ ...PROD, ...S3, [name]: undefined })).toThrow(new RegExp(`${name} not set`));
+    }
+    // Neither key: the AWS server's own role signs (Figbloom's AWS production forbids IAM users).
+    expect(() => assertDurableStorage({ ...PROD, ...S3, S3_ACCESS_KEY_ID: undefined, S3_SECRET_ACCESS_KEY: undefined })).not.toThrow();
     expect(() => assertDurableStorage({ ...PROD, ...S3, S3_ENDPOINT: "https://minio.example.test" })).not.toThrow();
     expect(() => assertDurableStorage({ ...PROD, ...S3, S3_ENDPOINT: "" })).not.toThrow();
     expect(STORAGE_NOT_DURABLE_MESSAGE).not.toMatch(/R2|Cloudflare/);

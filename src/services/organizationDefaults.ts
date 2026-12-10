@@ -126,13 +126,15 @@ function toTitle(key: string): string {
  * organization that already exists and may have renamed or reordered its own
  * statuses, stages and sources, pass `fillOnly`: rows that are missing are
  * created and nothing that is already there is changed (the upgrade backfill,
- * scripts/backfill-organization-defaults.ts).
+ * scripts/backfill-organization-defaults.ts). `onlyMissing` means the same (a
+ * set-up from the Figbloom platform finishing a seed that failed part-way,
+ * platformEventsService.ts): an organisation's own edits are never reset.
  */
 export async function seedOrganizationDefaults(
   organizationId: string,
-  options: { fillOnly?: boolean } = {},
+  options: { fillOnly?: boolean; onlyMissing?: boolean } = {},
 ): Promise<void> {
-  const fillOnly = options.fillOnly === true;
+  const fillOnly = options.fillOnly === true || options.onlyMissing === true;
   await Promise.all(
     LEAD_SOURCES.map((s) =>
       adminDb.leadSource.upsert({

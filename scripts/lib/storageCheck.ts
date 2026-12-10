@@ -4,6 +4,7 @@
  * Network access goes through `fetchImpl` so the report logic is unit-tested without a bucket.
  */
 import { missingS3Variables } from "../../src/storage/durableStorageGuard";
+import { instanceRoleCredentials } from "../../src/storage/instanceCredentials";
 import { S3Driver } from "../../src/storage/s3Driver";
 import { resolveS3Config } from "../../src/storage/s3Config";
 import type { StorageDriver } from "../../src/storage/types";
@@ -67,11 +68,11 @@ export async function runStorageCheck(options: {
       name: "Settings present",
       ok: false,
       detail: `missing or blank: ${missing.join(", ")}`,
-      hint: "Set these in your shell (or .env) before running. They are the region and bucket name from the AWS console and the access key of the IAM user; see docs/STORAGE.md. S3_ENDPOINT is optional (leave it unset for Amazon S3).",
+      hint: "Set these in your shell (or .env) before running. They are the region and bucket name from the AWS console; the access key pair is only for a fixed key (set both or neither); see docs/STORAGE.md. S3_ENDPOINT is optional (leave it unset for Amazon S3).",
     });
     return steps;
   }
-  steps.push({ name: "Settings present", ok: true, detail: "S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are set (S3_ENDPOINT optional)" });
+  steps.push({ name: "Settings present", ok: true, detail: (env.S3_ACCESS_KEY_ID?.trim() ? "S3_REGION, S3_BUCKET and the access key pair are set" : "S3_REGION and S3_BUCKET are set; no key, so the AWS server's role signs (run this on the AWS server)") + " (S3_ENDPOINT optional)" });
 
   let driver: StorageDriver;
   try {
@@ -79,8 +80,12 @@ export async function runStorageCheck(options: {
       driver = options.driver;
     } else {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose: the driver does not take this flag
-      const { usesAwsDefaultEndpoint: _aws, ...config } = resolveS3Config(env);
-      driver = new S3Driver({ ...config, fetchImpl: doFetch });
+      const { usesAwsDefaultEndpoint: _aws, accessKeyId, secretAccessKey, ...config } = resolveS3Config(env);
+      driver = new S3Driver({
+        ...config,
+        ...(accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : { credentialsProvider: instanceRoleCredentials(doFetch) }),
+        fetchImpl: doFetch,
+      });
     }
   } catch (err) {
     steps.push({ name: "Storage driver", ok: false, detail: err instanceof Error ? err.message : "invalid settings", hint: "Fix the named setting (see docs/STORAGE.md)." });

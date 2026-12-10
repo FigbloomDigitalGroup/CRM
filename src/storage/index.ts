@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { instanceRoleCredentials } from "./instanceCredentials";
 import { LocalDriver } from "./localDriver";
 import { S3Driver } from "./s3Driver";
 import { resolveS3Config } from "./s3Config";
@@ -13,9 +14,14 @@ import type { StorageDriver } from "./types";
  *   STORAGE_SIGNING_SECRET    Signs local links. Required in production;
  *                             outside production it falls back to
  *                             DEV_SESSION_SECRET so development needs no setup.
- *   S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
- *                             Required for `s3` (Amazon S3). Keys come from a
- *                             secret manager, never from a committed file.
+ *   S3_REGION, S3_BUCKET     Required for `s3` (Amazon S3).
+ *   S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
+ *                             A fixed key, from a secret manager, never from a
+ *                             committed file. With neither set, the driver signs
+ *                             with the AWS server's own role (instanceCredentials.ts;
+ *                             Figbloom's AWS production, where IAM users are
+ *                             forbidden). Setting only one of the two is a
+ *                             mistake and refuses to start.
  *   S3_ENDPOINT               Optional. Unset means https://s3.<S3_REGION>.amazonaws.com;
  *                             set it for MinIO or another S3-compatible store.
  *   S3_FORCE_PATH_STYLE       Optional. Default false on Amazon S3 (virtual-hosted),
@@ -32,8 +38,11 @@ export function resolveStorageDriver(env: NodeJS.ProcessEnv = process.env): Stor
 
   if (chosen === "s3") {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose: the driver does not take this flag
-    const { usesAwsDefaultEndpoint: _aws, ...config } = resolveS3Config(env);
-    return new S3Driver(config);
+    const { usesAwsDefaultEndpoint: _aws, accessKeyId, secretAccessKey, ...config } = resolveS3Config(env);
+    return new S3Driver({
+      ...config,
+      ...(accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : { credentialsProvider: instanceRoleCredentials() }),
+    });
   }
   if (chosen === "local") {
     const secret = env.STORAGE_SIGNING_SECRET ?? (production ? undefined : env.DEV_SESSION_SECRET);

@@ -11,6 +11,7 @@ import {
 import {
   AwaitingAccessError,
   NoActiveMembershipError,
+  OrganizationSuspendedError,
   NotFoundError,
   SessionExpiredError,
   UnauthorizedError,
@@ -181,6 +182,10 @@ async function resolveRequestContextUncached(
   const membership = await resolveActiveMembership(userId, organization.id, options);
   if (!membership) {
     throw new NoActiveMembershipError(orgSlug);
+  }
+  // paused by Figbloom from the console (ERP/CRM_PLATFORM_CONTRACT.md): only its own members learn why
+  if (organization.status === "SUSPENDED") {
+    throw new OrganizationSuspendedError(organization.name);
   }
 
   return membership;

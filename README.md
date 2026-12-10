@@ -571,6 +571,82 @@ against today. See `IMPLEMENTATION_NOTES.md` — "Real authentication
 > else explicitly (`production`, or anything other than `development`) to
 > keep this disabled.
 
+### Figbloom sign-in (production on AWS)
+
+On Figbloom's AWS production (`crm.figbloom.org`), `COGNITO_SIGN_IN=on` moves sign-in to Figbloom's own sign-in
+page, shared by every Figbloom product (`ERP/CRM_COGNITO_CONTRACT.md`). Everywhere else the switch is off and
+everything above works exactly as described. With it on:
+
+- `src/middleware.ts` sends `/login` to `/auth/figbloom/start`, and `/forgot-password` and `/reset-password` to
+  the sign-in page's "Forgot password". The frozen pages' files are unchanged.
+- `/auth/figbloom/callback` exchanges the code (CRM's client secret, PKCE), verifies the ID token, finds the
+  `User` by `identitySub` (or links one by verified email, or creates one with no organisation), and sets the
+  usual `figbloom_session` cookie: sessions, lifetimes and revocation are CRM's own, as before.
+- `/signup` and `/accept-invite` keep their forms: the password creates the person's Figbloom account through
+  the Platform API (`src/auth/figbloom/platformClient.ts`). CRM stores no password. A sign-up gets a "Confirm
+  your email" link, so Figbloom's "Forgot password" can reach them.
+- `POST /api/auth/login` answers `410 use_figbloom_sign_in`; sign-out also ends the sign-in page's session.
+- Lockout and failed-attempt events are Figbloom's (Cognito's); CRM records the successful sign-ins.
+
+Settings: see `.env.example` ("Figbloom sign-in"). Code: `src/auth/figbloom/`,
+`src/services/figbloomSignInService.ts`, `src/app/auth/figbloom/`. Tests: `tests/figbloomSignIn.test.ts`.
+
+### Figbloom platform and console (production on AWS)
+
+With `PLATFORM_LINK_ENABLED=true` (Figbloom's AWS production; `ERP/CRM_PLATFORM_CONTRACT.md`), Figbloom staff run
+CRM's organisations from the Figbloom console:
+
+- Every organisation is registered with the platform when it's created or renamed
+  (`src/services/platformLinkService.ts`). If the platform is away the change waits in `platform_sync_queue`;
+  `npm run platform:sync` retries it (every 15 minutes, with the notifications sweep). Existing organisations:
+  `npx tsx scripts/platform-backfill.ts` (dry run first, then `--apply`).
+- The console reads summaries and creates organisations through `GET/POST /api/platform/organizations`
+  (server to server, header `x-platform-secret`). A summary carries counts and the first admin, never deal values or
+  customer data. Creating runs the normal provisioning (defaults, the admin invited as Management).
+- The console suspends and reactivates through the platform, which posts a signed decision to
+  `/api/platform/decisions` (`scripts/register-platform-webhook.ts` registers that address once). A `SUSPENDED`
+  organisation keeps everything, but its members get an explained "access is paused" and their sessions in it end;
+  website leads and inbound email keep arriving.
+
+### The ERP portal, stage 1 (erp.figbloom.org)
+
+`ERP/PORTAL_CONTRACT.md` 4.2, 5 and 11.3. Members, set-up from the platform and the bar are off by default and need
+`PLATFORM_LINK_ENABLED=true`. **Sign-in without a click is the exception: it is on by default whenever
+`COGNITO_SIGN_IN=on`** (as in Figbloom Accounting); `FIGBLOOM_AUTO_SIGN_IN=off` stops it.
+
+- **Members** (`PLATFORM_MEMBERS=on`, `src/services/platformMembersService.ts`). When someone is invited, joins,
+  changes role, is deactivated, reactivated or removed, or links their Figbloom account, CRM reports them with
+  `PUT /products/crm/tenants/{orgId}/members { sub, status, is_admin }` (admin = Management). It goes through
+  `platform_sync_queue` (entity kind `member`) and `npm run platform:sync` retries it with backoff; a failure never
+  breaks the CRM action. Only linked organisations and people with a Figbloom account are reported. Existing people:
+  `npm run platform:members-backfill` (dry run), then `npm run platform:members-backfill -- --apply`.
+- **The platform's company id.** Registering an organisation now keeps the platform's company (tenant) id
+  (`platform_links`, kind `tenant`). For organisations registered before, run `npx tsx scripts/platform-backfill.ts
+  --apply` once (it only renames, and records the id).
+- **Set-up from the platform** (`PLATFORM_EVENTS=on`, `src/services/platformEventsService.ts`).
+  `platform.module.enabled` for `crm`, signed like the decisions, at `POST /api/platform/events`
+  (`npx tsx scripts/register-platform-webhook.ts --events` registers it). It finds or creates the organisation, adds
+  the event's admins as Management (linked by their Figbloom account, emailed "You've been added"), fills only empty
+  details (display name, phone, address), links back and reports the people. The slug `figbloom` is never given out.
+- **The Figbloom bar** (`FIGBLOOM_BAR=on`, `src/auth/figbloom/bar.ts`). Organisation pages load
+  `https://erp.figbloom.org/bar/v1/bar.js` above CRM's own sidebar, send `Supports-Loading-Mode:
+  credentialed-prerender`, and every sign-out (Figbloom or password) ends with the portal's sign-out. CRM sends no
+  Content Security Policy; `barCspSources()` lists what one must allow.
+- **Sign-in without a click** (`src/auth/figbloom/autoSignIn.ts`; **on by default with `COGNITO_SIGN_IN=on`**, unless
+  `FIGBLOOM_AUTO_SIGN_IN=off`). A link with `?figbloom_company=` (or `?figbloom=1`) and no CRM session starts Figbloom
+  sign-in with `prompt=none` and comes back to the page. A 5-minute cookie stops loops; `login_required`,
+  `interaction_required` and `consent_required` go quietly to `/login`. Look-ahead requests (`Sec-Purpose` prefetch or
+  prerender) get `425`, never a 2xx. `/?figbloom_company=<id>` opens that organisation for its members.
+- **Switching to the portal's account** (`src/auth/figbloom/accountSwitch.ts`; needs automatic sign-in, so
+  `COGNITO_SIGN_IN=on`). When CRM's session is a different Figbloom account from the portal's, CRM signs in again by
+  itself (`prompt=none`) as the account Figbloom is signed in as, back to the same page. Two triggers: the bar's
+  `figbloom-bar-account-mismatch` (with `FIGBLOOM_BAR=on`, when its `productSub` is CRM's session and its `portalSub` is a
+  CRM user with an active membership; `POST /api/auth/figbloom-switch`), and a `?figbloom_company=` link to an
+  organisation the person has no active membership in (`GET /auth/figbloom/switch`). The callback replaces CRM's
+  session only if the new account can get in (that organisation, or any for the bar), and keeps it otherwise or on any
+  error; only CRM's session ever ends. At most once per 5 minutes per browser (`figbloom_switch_tried`), and once per
+  account pair in 10 minutes in a tab for the bar, so it can never loop.
+
 ## Member administration
 
 `/o/[orgSlug]/settings` (Members section, `membership.view`/`.manage` +

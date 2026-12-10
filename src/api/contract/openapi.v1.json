@@ -375,6 +375,125 @@
         }
       }
     },
+    "/api/auth/figbloom-switch": {
+      "post": {
+        "operationId": "switchFigbloomAccount",
+        "summary": "The Figbloom bar saw the portal signed in as another account: where to sign in again as it (CRM's session is kept unless that account can get in)",
+        "tags": [
+          "Sessions"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "portalSub": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "productSub": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "next": {
+                    "type": "string",
+                    "maxLength": 2048
+                  }
+                },
+                "required": [
+                  "portalSub",
+                  "productSub"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "location": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "location"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (`fieldErrors` lists the fields).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Figbloom bar or automatic Figbloom sign-in is off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ACCOUNT_SWITCH_REFUSED: not this session's account, the portal's account can't use CRM, or CRM switched a moment ago.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "operationId": "login",
@@ -97347,6 +97466,8 @@
               "UNAUTHORIZED",
               "FORBIDDEN",
               "NO_ACTIVE_MEMBERSHIP",
+              "ORGANIZATION_SUSPENDED",
+              "SLUG_TAKEN",
               "SESSION_EXPIRED",
               "ACCOUNT_DEACTIVATED",
               "AWAITING_ACCESS",
@@ -97361,6 +97482,7 @@
               "IDEMPOTENCY_IN_PROGRESS",
               "FILE_UNAVAILABLE",
               "SERVICE_UNAVAILABLE",
+              "ACCOUNT_SWITCH_REFUSED",
               "INTERNAL_ERROR"
             ]
           },

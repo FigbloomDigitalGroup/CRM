@@ -6,18 +6,18 @@ A **snapshot** written by `npx tsx scripts/adminDb-allowlist.ts --write` (it car
 
 ## Totals
 
-- Files under `src/` that import `adminDb`: **132**. Files that use it (outside `src/db/adminClient.ts`): **132**.
-- Uses found: **754** (719 model calls, 14 raw SQL calls, 14 places where `adminDb` is passed or assigned, 7 where a transaction client is passed on). The audit's "about 95 call sites" counted the services that hit tenant models; this counts every call.
-- Schema: **114** tenant models (they carry `organizationId`, plus the organisation itself) and **21** global models (users, sessions, roles, platform tables, ...). Uses of global models are not tenant data and are not listed.
-- Uses on tenant data (including raw SQL on tenant tables and the UNKNOWN markers below): **669** in **121** files.
+- Files under `src/` that import `adminDb`: **140**. Files that use it (outside `src/db/adminClient.ts`): **140**.
+- Uses found: **861** (824 model calls, 14 raw SQL calls, 15 places where `adminDb` is passed or assigned, 8 where a transaction client is passed on). The audit's "about 95 call sites" counted the services that hit tenant models; this counts every call.
+- Schema: **117** tenant models (they carry `organizationId`, plus the organisation itself) and **24** global models (users, sessions, roles, platform tables, ...). Uses of global models are not tenant data and are not listed.
+- Uses on tenant data (including raw SQL on tenant tables and the UNKNOWN markers below): **721** in **128** files.
 
 | Category | Meaning | Uses on tenant data |
 |---|---|---|
-| identity | sign-in, session, two-step, membership and organisation lookups | 72 uses in 21 files |
+| identity | sign-in, session, two-step, membership and organisation lookups | 73 uses in 21 files |
 | bootstrap | organisation provisioning, reference data, lifecycle | 18 uses in 4 files |
-| platform | platform console, support access, health probe | 52 uses in 6 files |
+| platform | platform console, support access, health probe | 100 uses in 11 files |
 | cron-claim | background jobs and sweeps that find work across organisations | 13 uses in 5 files |
-| **tenant-data** | business records read or written on the owner connection: UC-F5 migrates these | **514 uses in 85 files** |
+| **tenant-data** | business records read or written on the owner connection: UC-F5 migrates these | **517 uses in 87 files** |
 
 The first four are **allowed**. The classification is by file and deliberately narrow: a file that mixes a legitimate lookup with business-record access is counted as `tenant-data` (UC-F5 splits it). A category was assigned from the file's purpose and a read of its calls, not by running it; **UNKNOWN** is stated where the code could not tell.
 
@@ -25,7 +25,7 @@ The first four are **allowed**. The classification is by file and deliberately n
 
 | Area | Files | Uses |
 |---|---|---|
-| services | 75 | 500 |
+| services | 77 | 503 |
 | repositories | 4 | 7 |
 | other (lib, automations, sequences, notifications) | 5 | 6 |
 | app (routes and pages) | 1 | 1 |
@@ -108,21 +108,22 @@ The first four are **allowed**. The classification is by file and deliberately n
 | `src/services/quickCaptureService.ts:236` | `contact.update` | none |
 | `src/services/quickCaptureService.ts:265` | `contact.delete` | none |
 | `src/services/quickCaptureService.ts:271` | `lead.update` | none |
-| `src/services/quoteService.ts:373` | `stageRule.upsert` | none |
+| `src/services/quoteService.ts:437` | `stageRule.upsert` | none |
 | `src/services/roleEditorService.ts:316` | `role.update` | none |
 | `src/services/roleEditorService.ts:357` | `role.update` | none |
 
 ## Reads with no organisation in the filter
 
-28 reads on tenant models in `tenant-data` files whose `where` is an object literal that does not name the organisation (for example a lookup by `id` after a scoped fetch, or a global key). Per file, with the line of each call:
+29 reads on tenant models in `tenant-data` files whose `where` is an object literal that does not name the organisation (for example a lookup by `id` after a scoped fetch, or a global key). Per file, with the line of each call:
 
 - `src/services/migrationRows.ts` (11): leadStatus.findMany:84, leadSource.findMany:85, service.findMany:86, pipelineStage.findMany:87, customerLifecycleState.findMany:88, membership.findMany:89, lostReason.findMany:94, company.findMany:126, contact.findMany:134, lead.findMany:143, deal.findMany:147
 - `src/services/meetingService.ts` (3): calendarEventLink.findUnique:250, calendarEventLink.findFirst:336, calendarEventLink.findMany:348
 - `src/services/oauthConnectionService.ts` (2): oAuthState.findUnique:168, oAuthState.findUnique:229
 - `src/services/taskBackfill.ts` (2): activity.findMany:26, lead.findMany:58
-- `src/lib/apiErrors.ts` (1): role.findUnique:122
+- `src/lib/apiErrors.ts` (1): role.findUnique:126
 - `src/repositories/quoteShares.ts` (1): quoteShare.findUnique:42
 - `src/repositories/webForms.ts` (1): webForm.findUnique:66
+- `src/services/accountSwitchService.ts` (1): organization.findUnique:47
 - `src/services/approvalService.ts` (1): exportApproval.count:333
 - `src/services/fileService.ts` (1): file.findMany:463
 - `src/services/handoffService.ts` (1): membership.findFirst:690
@@ -133,7 +134,7 @@ The first four are **allowed**. The classification is by file and deliberately n
 
 ## UNKNOWN: places the scanner cannot follow
 
-21 places where `adminDb` (or a transaction client) is passed to another function or stored, so the models used by the callee are not visible here, and 3 raw SQL calls whose tables could not be read. They are counted under `$adminDb-escape`, `$tx-escape` and `$raw-unreadable` in the allow-list and need a person to read them in UC-F5:
+23 places where `adminDb` (or a transaction client) is passed to another function or stored, so the models used by the callee are not visible here, and 3 raw SQL calls whose tables could not be read. They are counted under `$adminDb-escape`, `$tx-escape` and `$raw-unreadable` in the allow-list and need a person to read them in UC-F5:
 
 - `src/auth/twoStep/stores.ts:18` (escape)
 - `src/services/approvalService.ts:242` (escape)
@@ -151,6 +152,8 @@ The first four are **allowed**. The classification is by file and deliberately n
 - `src/services/platformDataRequestService.ts:524` (tx-escape)
 - `src/services/platformDataRequestService.ts:530` (tx-escape)
 - `src/services/platformDataRequestService.ts:600` (tx-escape)
+- `src/services/platformEventsService.ts:357` (escape)
+- `src/services/platformEventsService.ts:506` (tx-escape)
 - `src/services/platformFlagsService.ts:174` (tx-escape)
 - `src/services/platformFlagsService.ts:188` (tx-escape)
 - `src/services/platformOrganizationService.ts:312` (escape)
@@ -173,7 +176,7 @@ The issue asked whether the raw SQL near line 92 (the activity counts per custom
 
 ### identity (21 files)
 
-- `src/repositories/memberships.ts`: 22 (membership, organization, role, roleFieldRule, signInEvent) _Hand-checked and fine in the audit (S-1)._
+- `src/repositories/memberships.ts`: 23 (membership, membershipPermissionOverride, organization, role, roleFieldRule, signInEvent) _Hand-checked and fine in the audit (S-1)._
 - `src/auth/session.ts`: 8 (membership, session)
 - `src/services/twoStepService.ts`: 7 (membership, organizationSetting)
 - `src/services/signInEventService.ts`: 6 (membership, signInEvent)
@@ -202,9 +205,14 @@ The issue asked whether the raw SQL near line 92 (the activity counts per custom
 - `src/services/organizationLifecycleService.ts`: 2 ($tx-escape, organizationLifecycleEvent)
 - `src/services/organizationProvisioningService.ts`: 1 (role)
 
-### platform (6 files)
+### platform (11 files)
 
 - `src/services/platformDataRequestService.ts`: 41 ($adminDb-escape, $raw-unreadable, $tx-escape, file, membership, organization, organizationLifecycleEvent, platformDataRequest, platformDeletionCertificate)
+- `src/services/platformEventsService.ts`: 15 ($adminDb-escape, $tx-escape, membership, organization, organizationSetting, role)
+- `src/services/platformMemberChangedService.ts`: 13 (membership, role)
+- `src/services/platformConsoleService.ts`: 9 (auditEvent, company, deal, lead, membership, organization)
+- `src/services/platformLinkService.ts`: 6 (membership, organization, session)
+- `src/services/platformMembersService.ts`: 5 (membership, organization)
 - `src/services/platformFlagsService.ts`: 4 ($tx-escape, organizationSetting)
 - `src/services/supportAccessService.ts`: 4 ($adminDb-escape, membership, organization, supportAccessGrant) _Hand-checked and fine in the audit (S-1)._
 - `src/app/api/health/route.ts`: 1 ($raw-unreadable) _Health probe: `SELECT 1` only._
@@ -219,7 +227,7 @@ The issue asked whether the raw SQL near line 92 (the activity counts per custom
 - `src/observability/jobQueue.ts`: 1 (backgroundJob)
 - `src/services/notificationSweepService.ts`: 1 (organization)
 
-### tenant-data (85 files)
+### tenant-data (87 files)
 
 - `src/services/privacyService.ts`: 39 ($adminDb-escape, activity, attachment, automationRun, communication, contact, dataSubjectRequest, deal, exportApproval, file, importSession, lead, role, signInEvent, syncMutation, task)
 - `src/services/meetingService.ts`: 29 (activity, calendarEventLink, contact, deal, lead, oAuthConnection, task)
@@ -272,6 +280,7 @@ The issue asked whether the raw SQL near line 92 (the activity counts per custom
 - `src/services/websiteLeadAssignmentRuleService.ts`: 3 (leadSource, membership, service)
 - `src/lib/apiErrors.ts`: 2 (membership, role)
 - `src/repositories/websiteLeadRequestLog.ts`: 2 (websiteApiKey, websiteLeadRequestLog)
+- `src/services/accountSwitchService.ts`: 2 (membership, organization)
 - `src/services/approvalGateService.ts`: 2 (deal)
 - `src/services/approvalRuleService.ts`: 2 (organizationSetting)
 - `src/services/customerReportService.ts`: 2 (organizationSetting)
@@ -298,6 +307,7 @@ The issue asked whether the raw SQL near line 92 (the activity counts per custom
 - `src/services/customFieldService.ts`: 1 (service)
 - `src/services/dashboardService.ts`: 1 (membership)
 - `src/services/directoryService.ts`: 1 (customerLifecycleState)
+- `src/services/figbloomCompanyService.ts`: 1 (membership)
 - `src/services/notificationCentreService.ts`: 1 (membership)
 - `src/services/notificationDeliveryPolicy.ts`: 1 (membership)
 - `src/services/profileService.ts`: 1 (organization)

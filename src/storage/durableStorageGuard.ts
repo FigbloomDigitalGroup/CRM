@@ -8,15 +8,20 @@
  */
 type Env = Record<string, string | undefined>;
 
-const REQUIRED_S3_VARIABLES = ["S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
+const REQUIRED_S3_VARIABLES = ["S3_REGION", "S3_BUCKET"] as const;
+/** A fixed key is optional (the AWS server's own role signs without one), but the two halves go together. */
+const KEY_PAIR = ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
 
 export const STORAGE_NOT_DURABLE_MESSAGE =
   "Refusing to start in production: STORAGE_DRIVER is not `s3`, so uploaded files would be lost when the server restarts. " +
-  "Set STORAGE_DRIVER=s3 and S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (Amazon S3; S3_ENDPOINT is optional). See docs/STORAGE.md.";
+  "Set STORAGE_DRIVER=s3 and S3_REGION and S3_BUCKET (Amazon S3; S3_ENDPOINT is optional; add S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY only if you are not signing with the AWS server's role). See docs/STORAGE.md.";
 
 /** Names of the S3 variables that are missing or blank. Names only, never values. */
 export function missingS3Variables(env: Env): string[] {
-  return REQUIRED_S3_VARIABLES.filter((name) => !env[name]?.trim());
+  const missing: string[] = REQUIRED_S3_VARIABLES.filter((name) => !env[name]?.trim());
+  const keys = KEY_PAIR.filter((name) => env[name]?.trim());
+  if (keys.length === 1) missing.push(...KEY_PAIR.filter((name) => !env[name]?.trim()));
+  return missing;
 }
 
 /** Throws when this is a production deployment without a configured bucket; does nothing anywhere else. */
