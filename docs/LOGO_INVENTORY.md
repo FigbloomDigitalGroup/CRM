@@ -11,8 +11,8 @@ Given chose the final logo in chat on 3 and 4 Dec 2026 (recorded in a comment on
 | File | What it is | Status |
 |---|---|---|
 | `public/brand/*` | The logo kit (this issue). See `docs/BRAND.md`. | **New. Final.** |
-| `public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` | Install and home-screen icons. Sky disc or tile, white mark, orange leaf. | Final (done in the logo pass) |
-| `src/app/icon.png` | The tab icon Next.js serves on every page. Same image as `icon-512.png`. | Final |
+| `public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` | Install and home-screen icons. Sky disc or tile, white mark, orange leaf. | Final (rebuilt from the new mark on 10 Dec 2026 by `scripts/build-brand-kit.py`) |
+| `src/app/icon.png` | The tab icon Next.js serves on every page. Same image as `favicon-512.png` (grey-blue ring and tail `#C5D2DC`, orange leaf, transparent; Given, 10 Dec 2026). | Final |
 | `src/app/_shared/brandGeometry.ts` | The one source of the drawing (paths, colours, sizes). The kit is generated from it. | Final. Do not edit by hand. |
 | `src/app/_shared/BrandMark.tsx` | One-line re-export of `LogoGlyph` under the name the frozen hero imports. | Final |
 | `src/app/_shared/Logo.tsx` | **The one logo component** (`Logo`, plus `LogoGlyph` for CSS-sized marks). | Final |
@@ -57,6 +57,6 @@ Given chose the final logo in chat on 3 and 4 Dec 2026 (recorded in a comment on
 | Global error page | `src/app/global-error.tsx` | `Logo` with an inline colour (no stylesheet there) |
 | System emails (reset, invite, security, notifications) | `src/auth/email.ts` through `src/lib/brandMarkup.ts` | The PNG, linked on this deployment's address (new) |
 | Quote and invoice documents | `src/lib/documentShell.ts` | **Deliberately no Figbloom logo** (multi-tenant: the organisation's own logo or name only; Given, 8 Dec 2026) |
-| Favicon (tab icon), home-screen icon, link preview | `src/app/layout.tsx` metadata, and `src/app/icon.png` for the tab icon | `public/brand/` through `brandAssets.ts`. The tab icon is the bare transparent mark (changed 8 Dec 2026); the home-screen icon keeps its disc |
+| Favicon (tab icon), home-screen icon, link preview | `src/app/layout.tsx` metadata, and `src/app/icon.png` for the tab icon | `public/brand/` through `brandAssets.ts`. The tab icon is the bare transparent mark in the grey-blue of "CRM" (changed 8 Dec 2026, colour 10 Dec 2026); the home-screen icon keeps its disc |
 | Install manifest, Apple touch icon | `pwaService.ts`, `src/app/o/[orgSlug]/layout.tsx` | `brandAssets.ts` |
 | Service worker | `public/sw.js` | `/brand/figbloom-logo.svg`, `/icons/*`; cache renamed `figbloom-static-v3` so installed copies refresh |

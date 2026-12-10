@@ -331,6 +331,22 @@ textarea.fb-input { padding: var(--space-3); min-height: 96px; resize: vertical;
   box-shadow: var(--shadow-lg); animation: fb-up 0.18s ease; font-size: 13px;
 }
 .fb-toast--danger { background: #4a1f1d; }
+/* The welcome greeting after signing in (WelcomeBack): the top right, under the top bar, a navy pill with a tick in the member's own theme colour; the words type themselves out. */
+.fb-toasts--top { bottom: auto; top: 78px; }
+.fb-toast--welcome { background: #1c2434; color: #fff; font-weight: 600; padding: 12px 18px 12px 14px; border-radius: var(--r-lg); animation: fb-welcome-in 0.35s cubic-bezier(0.21, 1.02, 0.73, 1) both; }
+/* The tick takes the colour the member chose in Preferences (Sky blue, Forest green, ...); the green is only the fallback. */
+/* The same motion as the toasts in Figbloom HR (react-hot-toast, top right): it drops in from above with a little overshoot, and leaves by sliding back up. */
+.fb-toast--leaving { animation: fb-welcome-out 0.4s cubic-bezier(0.06, 0.71, 0.55, 1) forwards; pointer-events: none; }
+@keyframes fb-welcome-in { from { opacity: 0.5; transform: translate3d(0, -200%, 0) scale(0.6); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes fb-welcome-out { from { opacity: 1; transform: translate3d(0, 0, -1px) scale(1); } to { opacity: 0; transform: translate3d(0, -150%, -1px) scale(0.6); } }
+@keyframes fb-welcome-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fb-welcome-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .fb-toast--welcome { animation-name: fb-welcome-fade-in; }
+  .fb-toast--leaving { animation-name: fb-welcome-fade-out; }
+}
+.fb-toast__icon { display: inline-flex; flex: none; color: var(--primary-btn, #2fbf71); }
+.fb-toast__untyped { color: transparent; user-select: none; }
 .fb-toast__action { margin-left: auto; border: 0; background: transparent; color: #ffd9a8; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .fb-toast__close { border: 0; background: transparent; color: inherit; cursor: pointer; display: inline-flex; padding: 4px; }
 
@@ -553,6 +569,7 @@ textarea.fb-input { padding: var(--space-3); min-height: 96px; resize: vertical;
   .fb-orgpop, .fb-usermenu { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; margin: 0; border-radius: var(--r-2xl) var(--r-2xl) 0 0; padding-bottom: var(--space-6); }
   .fb-dialog { padding: var(--space-5); }
   .fb-toasts { left: var(--space-3); right: var(--space-3); bottom: var(--space-3); max-width: none; }
+  .fb-toasts--top { bottom: auto; top: 78px; }
 }
 
 

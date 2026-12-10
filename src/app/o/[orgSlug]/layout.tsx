@@ -129,6 +129,7 @@ export default async function OrgLayout({
         quickCreate={buildQuickCreate(navInput)}
         initialSidebarCollapsed={me.preferences?.sidebar.collapsed ?? false}
         session={session}
+        signedInAt={me.signedIn?.at ?? null}
         search={<GlobalSearch />}
         bell={<NotificationBell />}
         organisationSwitcher={multiOrg ? <OrgSwitcher /> : undefined}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Figbloom CRM logo kit (FIG-1589) into public/brand/ from src/app/_shared/brandGeometry.ts. Never edit the kit files by hand."""
+"""Build the Figbloom CRM logo kit (FIG-1589) into public/brand/ and the install icons into public/icons/ from src/app/_shared/brandGeometry.ts. Never edit the kit files by hand."""
 import io, os, re, subprocess, sys
 from PIL import Image
 
@@ -15,7 +15,7 @@ def const_str(name):
 def const_num(name):
     return float(re.search(rf'export const {name} = ([\d.]+)', ts).group(1))
 SMILE, LEAF, FIG, CRM = (const_str(n) for n in ("SMILE_PATH", "LEAF_PATH", "FIGBLOOM_PATH", "CRM_PATH"))
-ORANGE, SKY = const_str("LOGO_ORANGE"), const_str("LOGO_SKY")
+ORANGE, SKY, TAB_INK = const_str("LOGO_ORANGE"), const_str("LOGO_SKY"), const_str("LOGO_TAB_ICON")
 CRM_OP = const_num("CRM_OPACITY")
 MW, MH, WW, WOFF = (int(const_num(n)) for n in ("MARK_WIDTH", "MARK_HEIGHT", "WORD_WIDTH", "WORD_OFFSET_X"))
 ring = re.search(r"RING = \{ cx: ([\d.]+), cy: ([\d.]+), r: ([\d.]+), strokeWidth: ([\d.]+)", ts)
@@ -95,15 +95,17 @@ save_png(render(f"{BRAND}/figbloom-logo-mono.svg", width=1200), f"{BRAND}/figblo
 save_png(render(f"{BRAND}/figbloom-mark.svg", height=512), f"{BRAND}/figbloom-mark.png", 64)
 save_png(render(f"{BRAND}/figbloom-mark-mono.svg", height=512), f"{BRAND}/figbloom-mark-mono.png", 16)
 
-# Favicon family (the browser tab icon): the bare mark, white ring and smile with the orange leaf, on a TRANSPARENT background, like the tab icon of
+# Favicon family (the browser tab icon): the bare mark, ring and tail in the "CRM" grey-blue (LOGO_TAB_ICON) with the orange leaf, on a TRANSPARENT background, like the tab icon of
 # Figbloom HR. The mark is 14 px tall in a 16 px icon (87.5%), the same size as the g in the HR icon, so it reads as large as that one at tab size.
-# Re-rendered at each size from the SVG so small sizes stay crisp. The install and home-screen icons (public/icons) keep their sky disc: they need a background.
+# Re-rendered at each size from the SVG so small sizes stay crisp. The install and home-screen icons (public/icons) are built below: they need a background.
 TAB_MARK_FRAC = 14 / 16
+TAB_SVG = f"{BRAND}/figbloom-mark-tab.svg.tmp"
+open(TAB_SVG, "w").write(open(f"{BRAND}/figbloom-mark-dark.svg").read().replace('stroke="#fff"', f'stroke="{TAB_INK}"').replace('fill="#fff"', f'fill="{TAB_INK}"'))
 def tab_icon(size):
-    """The white mark with the orange leaf, centred on a transparent square."""
+    """The mark in the tab-icon colour with the orange leaf, centred on a transparent square."""
     S = size * 4  # supersample
     base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    m = render(f"{BRAND}/figbloom-mark-dark.svg", height=round(S * TAB_MARK_FRAC))
+    m = render(TAB_SVG, height=round(S * TAB_MARK_FRAC))
     base.alpha_composite(m, ((S - m.width) // 2, (S - m.height) // 2))
     return base.resize((size, size), Image.Resampling.LANCZOS)
 
@@ -115,6 +117,7 @@ save_png(tab[512], f"{BRAND}/favicon-512.png", 32)
 save_png(tab[512], f"{SRC}/src/app/icon.png", 32)
 # One real image per size inside the .ico (16, 32, 48), not one picture shrunk.
 tab[48].save(f"{BRAND}/favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48)], append_images=[tab[32], tab[16]])
+os.remove(TAB_SVG)
 
 # Open Graph image 1200x630: sky gradient, white lockup with the orange leaf, centred. Logo only; no invented words.
 W, H = 1200, 630
@@ -127,7 +130,29 @@ logo = render(f"{BRAND}/figbloom-logo-dark.svg", width=760)
 og.alpha_composite(logo, ((W - logo.width) // 2, (H - logo.height) // 2))
 og.convert("RGB").quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(f"{BRAND}/og-image.png", optimize=True)
 
-# PWA icons: refresh the three in public/icons only if the maskable/apple ones need it. They already exist from the app-wide pass; leave untouched.
+# Install and home-screen icons (public/icons): the sky disc or tile, with the white mark and orange leaf, centred. These need a background, so they are NOT transparent.
+# Sizes measured from the icons that shipped in the first logo pass: mark height as a share of the icon (round "any" icons 54.7%, apple touch 56%, maskable 50.8%,
+# which leaves the safe zone free), centred on the ink. Round icons are a disc with transparent corners; apple touch and maskable are full squares.
+ICONS = os.path.join(OUT, "public", "icons")
+os.makedirs(ICONS, exist_ok=True)
+def install_icon(size, mark_frac, disc):
+    S = size * 4
+    base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    bg = Image.new("RGBA", (S, S), (0x33, 0x61, 0x82, 255))
+    if disc:
+        mask = Image.new("L", (S, S), 0)
+        from PIL import ImageDraw
+        ImageDraw.Draw(mask).ellipse((0, 0, S - 1, S - 1), fill=255)
+        base.paste(bg, (0, 0), mask)
+    else:
+        base = bg
+    m = render(f"{BRAND}/figbloom-mark-dark.svg", height=round(S * mark_frac))
+    base.alpha_composite(m, ((S - m.width) // 2, (S - m.height) // 2))
+    return base.resize((size, size), Image.Resampling.LANCZOS)
+save_png(install_icon(180, 0.561, False), f"{ICONS}/apple-touch-icon.png", None)
+save_png(install_icon(192, 0.547, True), f"{ICONS}/icon-192.png", None)
+save_png(install_icon(512, 0.547, True), f"{ICONS}/icon-512.png", None)
+save_png(install_icon(512, 0.508, False), f"{ICONS}/icon-maskable-512.png", None)
 print("done")
 for f in sorted(os.listdir(BRAND)):
     print(f"{os.path.getsize(f'{BRAND}/{f}'):>8}  {f}")

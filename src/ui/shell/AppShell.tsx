@@ -9,6 +9,7 @@ import { SavedViewsNav } from "../screens/views/SavedViewsNav";
 import { OfflineBanner } from "../components/states";
 import { SupportProvider } from "../screens/palette/SupportContext";
 import { ToastProvider } from "../components/toast";
+import { WelcomeBack } from "./WelcomeBack";
 import { connectivity, watchBrowserConnectivity } from "../data/connectivity";
 import { ApiProvider, useApi } from "../data/hooks";
 import { copy } from "../copy";
@@ -49,6 +50,8 @@ export interface AppShellProps {
   organisationSwitcher?: ReactNode;
   /** Platform messages above the page (support banner, announcements, approval card; FIG-1192). Left out in V1. */
   banners?: ReactNode;
+  /** When this session began (ISO). The welcome greeting shows once per sign-in, told apart by this; left out, there is no greeting (tests, the gallery). */
+  signedInAt?: string | null;
   children: ReactNode;
 }
 
@@ -107,6 +110,7 @@ export function AppShell(props: AppShellProps) {
   return (
     <ApiProvider>
       <ToastProvider>
+        <WelcomeBack signedInAt={props.signedInAt ?? null} />
         <SupportProvider>
           <ShellOrPhone {...props} />
         </SupportProvider>

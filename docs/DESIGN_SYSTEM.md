@@ -84,3 +84,12 @@ Before sign-in the app does not know who is there, and it must not look anyone u
 - **Own colours** a member typed in have no key. They are not stored, and those members see the default on the sign-in pages.
 - **Readable:** each theme's accent is moved only as far as white text on it, the accent on white and on the highlight all read at 4.5:1; the hero's gradient is darkened only if its 72% white copy would not read. Calculated for all ten themes in `tests/authTheme.test.ts`.
 - **Behaviour:** fields, validation and requests of the sign-in pages are untouched. A cookie that cannot be set (private browsing) simply leaves the default.
+
+## Welcome back toast
+
+After signing in, the app greets the person once: "Welcome back, Ruth Kibet!" in the top right (a navy pill under the top bar; the words type themselves out letter by letter, and it drops in from above with a small overshoot, stays 5 seconds even if the pointer rests on it, then slides back up and fades (0.4 s) before it is removed; the motion is copied from the toasts in Figbloom HR, which use react-hot-toast; with reduced motion the words are simply there and it fades instead of moving). It names the person (`Member.userName`), never the email; a name that is really an email, or no name, gives "Welcome back!".
+
+- **Where:** `src/ui/shell/WelcomeBack.tsx`, rendered by `AppShell` inside the toast provider. It is in the signed-in app only, so the frozen sign-in pages are untouched. The toast itself is the shared one (`src/ui/components/toast.tsx`): `tone: "welcome"` and `position: "top"` are the new options; every other toast stays bottom right.
+- **The tick** is filled with the colour the member chose in Preferences (`var(--primary-btn)`: Sky blue gives a sky blue tick, Forest green a forest green one); green is only the fallback. Screen readers get the full sentence once, from a hidden copy, not letter by letter.
+- **Once per sign-in:** the organisation layout passes `signedInAt` (the session's start time). The device remembers the last sign-in it greeted in `localStorage` (`figbloom-welcomed`: membership id and start time, nothing else). A new sign-in is a new session, so it greets again; a reload, another page or a second tab of the same session does not. With no browser storage it stays quiet rather than greet on every page.
+- **Tests:** `tests/components/ui/welcomeBack.test.tsx`, `e2e/welcome-back.spec.ts`.
