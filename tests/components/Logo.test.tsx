@@ -24,9 +24,9 @@ describe("Logo", () => {
     expect(render(<Logo variant="mark" size={19} />).container.querySelector("svg")!.getAttribute("height")).toBe("26");
   });
 
-  it("keeps the proportions of the drawing (the mark is 232 x 346, the name 1460 x 346)", () => {
+  it("keeps the proportions of the drawing (the mark is 200 x 346, the name 1460 x 346)", () => {
     const [mark, word] = Array.from(render(<Logo size={24} />).container.querySelectorAll("svg"));
-    expect(Number(mark!.getAttribute("width")) / Number(mark!.getAttribute("height"))).toBeCloseTo(232 / 346, 3);
+    expect(Number(mark!.getAttribute("width")) / Number(mark!.getAttribute("height"))).toBeCloseTo(200 / 346, 3);
     expect(Number(word!.getAttribute("width")) / Number(word!.getAttribute("height"))).toBeCloseTo(1460 / 346, 3);
   });
 
@@ -67,7 +67,7 @@ describe("LogoGlyph (the symbol that CSS sizes, used by the sign-in hero)", () =
     const svg = container.querySelector("svg")!;
     expect(svg.getAttribute("class")).toBe("lg-mark-lg");
     expect(svg.getAttribute("aria-hidden")).toBe("true");
-    expect(svg.getAttribute("viewBox")).toBe("0 0 232 346");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 200 346");
     expect(container.querySelector("circle")!.getAttribute("stroke")).toBe("currentColor");
     expect(container.querySelector(".fbm-leaf")!.getAttribute("fill")).toBe("var(--brand-orange)");
   });

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BRAND } from "../src/app/_shared/brandAssets";
-import { LOGO_ORANGE, LOGO_SKY } from "../src/app/_shared/brandGeometry";
+import { LEAF_PATH, LOGO_ORANGE, LOGO_SKY, LOGO_TAB_ICON, RING, SMILE_PATH } from "../src/app/_shared/brandGeometry";
 
 /**
  * FIG-1589 (P2-06): the logo kit in `public/brand/` is complete and small, and every logo or icon file that the web app manifest, the HTML head, the
@@ -114,6 +114,24 @@ describe("logo kit (FIG-1589)", () => {
   });
 });
 
+describe("the mark's drawing (approved 10 Dec 2026)", () => {
+  const ys = (path: string) => [...path.matchAll(/(?:^|[\sMLC,])(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[2]));
+
+  it("keeps a clear gap between the leaf and the ring (at least 8% of the ring's width)", () => {
+    const leafBottom = Math.max(...ys(LEAF_PATH));
+    const ringTop = RING.cy - RING.r - RING.strokeWidth / 2;
+    const ringWidth = 2 * (RING.r + RING.strokeWidth / 2);
+    expect(ringTop - leafBottom, "leaf touches or crowds the ring").toBeGreaterThanOrEqual(0.08 * ringWidth);
+  });
+
+  it("keeps the tail clear of the ring, with rounded ends (arcs at all four corners)", () => {
+    // End points only: after M, L or the five numbers that start an arc's end point (the arc radii are not positions).
+    const tailTop = Math.min(...[...SMILE_PATH.matchAll(/(?:[ML] |A [\d.]+,[\d.]+ 0 [01] [01] )(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[2])));
+    expect(tailTop).toBeGreaterThan(RING.cy + RING.r + RING.strokeWidth / 2);
+    expect((SMILE_PATH.match(/ A /g) ?? []).length).toBeGreaterThanOrEqual(6);
+  });
+});
+
 describe("every logo or icon file the app points to exists (FIG-1589)", () => {
   it("every file in the asset list (`brandAssets.ts`, the one list page metadata, the manifest and emails use) exists", () => {
     for (const [key, url] of Object.entries(BRAND)) expect(exists(url), `BRAND.${key} -> ${url} is missing`).toBe(true);
@@ -154,6 +172,25 @@ describe("every logo or icon file the app points to exists (FIG-1589)", () => {
       return Buffer.concat(parts);
     };
     expect(pixels("src/app/icon.png").equals(pixels("public/brand/favicon-512.png"))).toBe(true);
+    // The ring and tail are the tab-icon grey-blue, not white, and the leaf is orange: the visible (not see-through) colours of the 512 px icon's palette.
+    const visiblePalette = (file: string) => {
+      const png = readFileSync(join(ROOT, file));
+      let plte: number[][] = [];
+      let alpha: number[] = [];
+      for (let at = 8; at + 8 <= png.length; ) {
+        const length = png.readUInt32BE(at);
+        const type = png.toString("ascii", at + 4, at + 8);
+        if (type === "PLTE") plte = Array.from({ length: length / 3 }, (_, i) => [png[at + 8 + i * 3]!, png[at + 9 + i * 3]!, png[at + 10 + i * 3]!]);
+        if (type === "tRNS") alpha = Array.from(png.subarray(at + 8, at + 8 + length));
+        at += 12 + length;
+      }
+      return plte.filter((_, i) => (alpha[i] ?? 255) >= 200);
+    };
+    const near = (c: number[], hex: string) => [1, 3, 5].every((p, i) => Math.abs(c[i]! - parseInt(hex.slice(p, p + 2), 16)) <= 8);
+    const colours = visiblePalette("public/brand/favicon-512.png");
+    expect(colours.some((c) => near(c, LOGO_TAB_ICON)), "tab icon ring and tail colour").toBe(true);
+    expect(colours.some((c) => near(c, LOGO_ORANGE)), "tab icon leaf colour").toBe(true);
+    expect(colours.some((c) => near(c, "#ffffff")), "tab icon must not be white").toBe(false);
     expect(read("src/app/layout.tsx")).toContain('const SITE_TITLE = "Figbloom CRM";');
     expect(read("src/app/layout.tsx")).not.toContain("CRM | Figbloom");
   });

@@ -13,7 +13,7 @@
  * Saves made offline are not handled here: the page keeps its own queue and sends it to /api/.../sync/batch when the connection returns.
  */
 
-const STATIC_CACHE = "figbloom-static-v3";
+const STATIC_CACHE = "figbloom-static-v4";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/brand/figbloom-logo.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
 
