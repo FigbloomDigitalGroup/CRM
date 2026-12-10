@@ -3,7 +3,8 @@
 # Deploying is a separate, manual step: run this workflow ("Run workflow" on main) with a tag, or leave it empty for
 # the commit you run it on. It waits for the "production" environment's approval, then runs
 # /opt/figbloom/app/deploy.sh <tag> on the CRM host through SSM and prints the result.
-# Needs the repository variable AWS_DEPLOY_ROLE_ARN (figbloom-ci-crm-prod, from the platform's GithubCi-prod stack).
+# Needs two repository variables from the platform's GithubCi-prod stack: AWS_BUILD_ROLE_ARN (figbloom-ci-crm-build-prod,
+# usable only from main) and AWS_DEPLOY_ROLE_ARN (figbloom-ci-crm-deploy-prod, usable only in the production environment).
 # ECR tags are immutable there (a tag always means the same image), so only the commit tag is pushed, never a moving tag.
 name: Image
 
@@ -17,9 +18,7 @@ on:
         required: false
         default: ''
 
-permissions:
-  contents: read
-  id-token: write # OIDC token for aws-actions/configure-aws-credentials
+permissions: {} # each job asks for only what it needs
 
 env:
   AWS_REGION: eu-west-1
@@ -32,6 +31,9 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write # OIDC token for the build role
     concurrency:
       group: image-${{ github.sha }}
       cancel-in-progress: false
@@ -42,7 +44,7 @@ jobs:
         run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_BUILD_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - name: Log in to ECR
         id: ecr
@@ -81,6 +83,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      id-token: write # OIDC token for the deploy role; no checkout needed
     environment: production # add required reviewers there for an approval step
     concurrency:
       group: deploy-crm-production
@@ -92,7 +96,7 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           tag="${INPUT_TAG:-${GITHUB_SHA::7}}"
-          if ! [[ "$tag" =~ ^[A-Za-z0-9._-]{1,128}$ ]]; then echo "::error::Bad tag: $tag"; exit 1; fi
+          if ! [[ "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then echo "::error::Bad tag: $tag"; exit 1; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
