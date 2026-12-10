@@ -117,9 +117,15 @@ export const TOGGLES: readonly ToggleDef[] = [
     minRelease: "v1.1",
   },
   {
-    key: "customer_support.role",
-    description: "The Customer Support role (decision-gated).",
-    defaultValue: false,
+    key: "roles.custom",
+    description: "Roles & access: custom roles, the role editor and per-member permission overrides. Brought forward from V2 on 25 Nov 2026 (Given).",
+    defaultValue: true,
+    minRelease: "v1.1",
+  },
+  {
+    key: "communication.group",
+    description: "The Communication group: Chat, Mail and Meetings (FIG-1384).",
+    defaultValue: true,
     minRelease: "v1.1",
   },
 ];
@@ -155,6 +161,11 @@ export interface FeatureConfig {
   release: Release;
   /** The organization's saved toggle values. */
   toggles: Record<string, boolean>;
+  /**
+   * Toggle values the platform fixed for this organisation (B7.02, FIG-1184). They win over `toggles`, never over the release: a V2
+   * feature stays off in V1 whatever the platform says. Absent means the organisation decides.
+   */
+  platformOverrides?: Record<string, boolean>;
 }
 
 export type FeatureReason = "release" | "toggle";
@@ -182,7 +193,7 @@ export function resolveFeature(key: string, config: FeatureConfig): FeatureResol
   if (!releaseAtLeast(config.release, toggle.minRelease)) {
     return { enabled: false, reason: "release", availableIn: toggle.minRelease };
   }
-  const value = config.toggles[key] ?? toggle.defaultValue;
+  const value = config.platformOverrides?.[key] ?? config.toggles[key] ?? toggle.defaultValue;
   return value ? { enabled: true } : { enabled: false, reason: "toggle" };
 }
 

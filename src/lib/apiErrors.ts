@@ -1,17 +1,20 @@
 import { randomUUID } from "crypto";
 import {
   AccountDeactivatedError,
+  ArchivedReadOnlyError,
   AwaitingAccessError,
   ForbiddenError,
   NoActiveMembershipError,
   OrganizationSuspendedError,
   NotFoundError,
+  OrganizationUnavailableError,
   RateLimitedError,
   ReassignmentRequiredError,
   SessionExpiredError,
   UnauthorizedError,
   ValidationError,
   type ReassignmentChecklistDetail,
+  type RestoreHint,
 } from "../auth/errors";
 import { ownerRoleNamesForKeys } from "../auth/areaOwners";
 import { adminDb } from "../db/adminClient";
@@ -39,6 +42,7 @@ export type ApiErrorCode =
   | "ACCOUNT_DEACTIVATED"
   | "AWAITING_ACCESS"
   | "REASSIGNMENT_REQUIRED"
+  | "ARCHIVED_READ_ONLY"
   | "NOT_FOUND"
   | "VALIDATION_FAILED"
   | "RATE_LIMITED"
@@ -90,6 +94,13 @@ export interface ApiErrorBody {
   session?: { reason: "expired" | "revoked"; email: string | null };
   /** On `REASSIGNMENT_REQUIRED`: what the member still owns (B1.05). */
   reassignment?: ReassignmentChecklistDetail;
+  /** On `ARCHIVED_READ_ONLY`: the record and whether the caller may restore it (B2.16). */
+  restore?: RestoreHint;
+  /**
+   * On a 403 for a suspended, offboarding or offboarded organisation (B6.05): which state, so the UI shows OS1. The `code` stays
+   * `FORBIDDEN` because the V1 contract's code list is frozen; a dedicated code waits for the next contract version.
+   */
+  organization?: { state: "SUSPENDED" | "OFFBOARDING" | "OFFBOARDED"; name: string };
 }
 
 /** An API error that is neither a typed auth error nor a validation failure (for example a replayed idempotency key). */
@@ -114,7 +125,8 @@ async function roleName(roleKey: string): Promise<string> {
   if (cached) return cached;
   const role = await adminDb.role.findUnique({ where: { key: roleKey } });
   const name = role?.name ?? roleKey;
-  roleNameCache.set(roleKey, name);
+  // A custom role can be renamed (B7.06), so only the platform roles, whose names never change, are remembered.
+  if (role && role.organizationId === null) roleNameCache.set(roleKey, name);
   return name;
 }
 
@@ -192,6 +204,9 @@ export async function buildErrorResponse(
   if (err instanceof ReassignmentRequiredError) {
     return make(409, "REASSIGNMENT_REQUIRED", err.message, { reassignment: err.checklist });
   }
+  if (err instanceof OrganizationUnavailableError) {
+    return make(403, "FORBIDDEN", err.message, { organization: { state: err.state, name: err.organizationName } });
+  }
   if (err instanceof ForbiddenError) {
     let denial: Denial | undefined;
     try {
@@ -221,6 +236,9 @@ export async function buildErrorResponse(
     });
   }
   if (err instanceof NotFoundError) return make(404, "NOT_FOUND", err.message);
+  if (err instanceof ArchivedReadOnlyError) {
+    return make(409, "ARCHIVED_READ_ONLY", err.message, { restore: err.restore });
+  }
   if (err instanceof ValidationError) {
     const fieldErrors = err.issues ?? [];
     return make(400, "VALIDATION_FAILED", err.message, {

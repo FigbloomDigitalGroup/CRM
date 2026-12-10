@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { sendPasswordResetEmail } from "../auth/email";
+import { hasUnprovedPassword, inviteVerifyUrl } from "../auth/inviteLinks";
 import { hashInviteToken } from "../auth/membershipInvite";
 import {
   hashPassword,
@@ -11,7 +12,8 @@ import {
   consumePasswordResetToken,
   createPasswordResetToken,
 } from "../auth/passwordResetToken";
-import { clearRateLimit, enforceRateLimit, type RateLimitRule } from "../auth/rateLimiter";
+import { enforceRateLimit, type RateLimitRule } from "../auth/rateLimiter";
+import { checkLoginThrottle, clearLoginFailuresForEmail, clearLoginPair, loginThrottleConfig, recordLoginFailure } from "../auth/loginThrottle";
 import {
   createSession,
   resolveSessionUserId,
@@ -30,6 +32,9 @@ import { recordAuditEvent } from "../repositories/auditEvents";
 import { getAccessState, type AccessState } from "./accessStateService";
 import { recordAuthAuditEvent } from "./authAudit";
 import { recordSignInEvent } from "./signInEventService";
+import { isTrustedDevice, revokeAllTrustedDevices, signInRequirement } from "./twoStepService";
+import { tenantTwoStep } from "../auth/twoStep/stores";
+import { sendSecurityAlert } from "./securityAlertService";
 import { figbloomSignInEnabled } from "../auth/figbloom/settings";
 import { ensureFigbloomAccount, sendFigbloomConfirmEmail } from "./figbloomSignInService";
 import { memberChanged, userMembershipsChanged } from "./platformMembersService";
@@ -40,7 +45,7 @@ import {
 
 /**
  * Real authentication (FIG-592) -- the production replacement for the
- * dev-login placeholder (src/auth/devSession.ts). Unlike other services,
+ * dev sign-in placeholder (src/auth/devSession.ts). Unlike other services,
  * these functions don't take an `AuthContext`: authentication is what
  * *produces* one, so there's nothing to check permissions against yet.
  *
@@ -81,22 +86,17 @@ function normalizeEmailForRateLimit(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function loginRateLimitRules(ipAddress: string | null, email: string): RateLimitRule[] {
-  return [
-    {
-      scope: "ip",
-      key: ipAddress,
-      windowMs: envInt("LOGIN_RATE_LIMIT_WINDOW_MS", 15 * 60_000),
-      max: envInt("LOGIN_RATE_LIMIT_MAX_PER_IP", 20),
-    },
-    {
-      scope: "email",
-      key: normalizeEmailForRateLimit(email),
-      windowMs: envInt("LOGIN_RATE_LIMIT_WINDOW_MS", 15 * 60_000),
-      max: envInt("LOGIN_RATE_LIMIT_MAX_PER_EMAIL", 5),
-    },
-  ];
-}
+/**
+ * Sign-in limits count FAILED attempts only (D-3, 11 Nov 2026). Before, every
+ * attempt counted, so an office behind one address (or one person signing in
+ * repeatedly) got 429 on correct passwords. Per email: 5 failures in 15 minutes
+ * (as before, in line with the account lockout). Per IP: 100 failures in 15
+ * minutes, which a shared office or mobile-carrier address will not reach by
+ * mistyping, but which still stops one address spraying guesses across accounts
+ * (each account is further capped at 5 by the email rule).
+ */
+// P2-02 supersedes the old fixed limits: sign-in now uses growing waits per IP+email pair and high
+// ceilings; see src/auth/loginThrottle.ts and docs/SIGN_IN_RATE_LIMIT.md.
 
 function signupRateLimitRules(ipAddress: string | null, email: string): RateLimitRule[] {
   return [
@@ -126,11 +126,19 @@ function passwordResetRateLimitRules(
       windowMs: envInt("PASSWORD_RESET_RATE_LIMIT_WINDOW_MS", 60 * 60_000),
       max: envInt("PASSWORD_RESET_RATE_LIMIT_MAX_PER_IP", 10),
     },
+    // Per IP + email pair: someone else asking for resets of your email cannot stop you asking from your own address (P2-02).
+    {
+      scope: "pair",
+      key: `${ipAddress ?? "unknown"}|${normalizeEmailForRateLimit(email)}`,
+      windowMs: envInt("PASSWORD_RESET_RATE_LIMIT_WINDOW_MS", 60 * 60_000),
+      max: envInt("PASSWORD_RESET_RATE_LIMIT_MAX_PER_PAIR", 3),
+    },
+    // Per email across all addresses: a high ceiling that only stops mail flooding.
     {
       scope: "email",
       key: normalizeEmailForRateLimit(email),
       windowMs: envInt("PASSWORD_RESET_RATE_LIMIT_WINDOW_MS", 60 * 60_000),
-      max: envInt("PASSWORD_RESET_RATE_LIMIT_MAX_PER_EMAIL", 3),
+      max: envInt("PASSWORD_RESET_RATE_LIMIT_MAX_PER_EMAIL", 30),
     },
   ];
 }
@@ -148,14 +156,15 @@ function passwordResetRateLimitRules(
  */
 export function lockoutPolicy() {
   return {
-    maxFailures: envInt("LOCKOUT_MAX_FAILURES", 5),
+    // P2-02: raised from 5 to the per-email ceiling; reaching it now means a wait, not a lock (see accountWaitSeconds).
+    maxFailures: envInt("LOCKOUT_MAX_FAILURES", 200),
     durationMs: envInt("LOCKOUT_DURATION_MS", 15 * 60_000),
   };
 }
 
 /** Forgets the email's recorded login attempts (used by the admin unlock). */
 export async function clearLoginRateLimitForEmail(email: string): Promise<void> {
-  await clearRateLimit("LOGIN", "email", normalizeEmailForRateLimit(email));
+  await clearLoginFailuresForEmail(email);
 }
 
 function clientOf(userAgent?: string | null, ipAddress?: string | null, place?: string | null): ClientInfo {
@@ -233,29 +242,113 @@ export async function signup(
   return { token, expiresAt, userId: user.id, access: await getAccessState(user.id) };
 }
 
-export async function login(
-  email: string,
-  password: string,
-  userAgent?: string | null,
-  ipAddress?: string | null,
-  place?: string | null,
-): Promise<{
+export interface SignedInSession {
   token: string;
   expiresAt: Date;
   userId: string;
   /**
    * The organization to land on, or null if this user has no active
    * membership anywhere. Login itself is organization-agnostic (a user
-   * can hold active memberships in more than one organization), but this
-   * app has no organization-switcher UI yet (FIG-604) -- the oldest
-   * resolvable membership wins rather than presenting a choice.
+   * can hold active memberships in more than one organization): the oldest
+   * resolvable membership wins; the organisation switcher (B6.01) changes it afterwards.
    */
   organizationSlug: string | null;
   /** Whether the account is waiting for access to an organisation (B1.12). */
   access: AccessState;
-}> {
-  await enforceRateLimit("LOGIN", loginRateLimitRules(ipAddress ?? null, email));
+}
 
+/** FIG-1134 (B6.02): the password was right but a second step is still needed; no session exists yet. */
+export interface TwoStepPending {
+  twoStepRequired: true;
+  /** VERIFY: enter a code. ENROL: the organisation requires two-step and the person has none yet. */
+  purpose: "VERIFY" | "ENROL";
+  challengeToken: string;
+  challengeExpiresAt: Date;
+  userId: string;
+  organizationSlug: string | null;
+  access: AccessState;
+}
+
+/**
+ * The legacy single-step sign-in. Fails closed for an account that needs a
+ * second step: it never returns a session for it. The login route uses
+ * `startSignIn` instead.
+ */
+export async function login(
+  email: string,
+  password: string,
+  userAgent?: string | null,
+  ipAddress?: string | null,
+  place?: string | null,
+): Promise<SignedInSession> {
+  const result = await startSignIn(email, password, userAgent, ipAddress, place);
+  if ("twoStepRequired" in result) {
+    throw new UnauthorizedError("Two-step verification is required to sign in to this account.");
+  }
+  return result;
+}
+
+/**
+ * Password step of sign-in. Returns a session, or (FIG-1134) a pending
+ * two-step challenge when the account has two-step on, or its organisation
+ * requires it. A trusted device skips the code, never the enrolment.
+ */
+export async function startSignIn(
+  email: string,
+  password: string,
+  userAgent?: string | null,
+  ipAddress?: string | null,
+  place?: string | null,
+  trustedDeviceToken?: string | null,
+): Promise<SignedInSession | TwoStepPending> {
+  const ip = ipAddress ?? null;
+  // A live trusted-device cookie of this very account skips every wait (P2-02): the real person on their own device is never held up.
+  const trusted = await isKnownTrustedDevice(email, trustedDeviceToken);
+  // Checked before any real work; failures only are recorded (below), so successful sign-ins never count.
+  await checkLoginThrottle(ip, email, { trusted });
+  try {
+    const result = await signInChecked(email, password, userAgent, ipAddress, place, trustedDeviceToken, trusted);
+    await clearLoginPair(ip, email);
+    return result;
+  } catch (err) {
+    if (err instanceof UnauthorizedError) {
+      const reached = await recordLoginFailure(ip, email);
+      if (reached.emailCeilingReached) {
+        const user = await adminDb.user.findUnique({ where: { email }, select: { id: true } });
+        if (user) await recordAuthAuditEvent(user.id, "auth.rate_limit_ceiling", { scope: "email", failures: loginThrottleConfig().maxPerEmail });
+      }
+    }
+    throw err;
+  }
+}
+
+async function isKnownTrustedDevice(email: string, token?: string | null): Promise<boolean> {
+  if (!token) return false;
+  const user = await adminDb.user.findUnique({ where: { email }, select: { id: true } });
+  return user ? isTrustedDevice(user.id, token) : false;
+}
+
+/**
+ * Seconds a person must still wait because the account reached its failure ceiling
+ * (`lockedUntil`). It is a wait, not a lock: the longest sign-in delay counted from the
+ * last failure, after which the right password signs in. Anyone typing wrong passwords for
+ * someone's email can therefore never keep that person out (P2-02).
+ */
+export function accountWaitSeconds(user: { lockedUntil: Date | null; lastFailedSignInAt: Date | null }, now = Date.now()): number {
+  if (!user.lockedUntil || user.lockedUntil.getTime() <= now || !user.lastFailedSignInAt) return 0;
+  const seconds = loginThrottleConfig().maxSeconds;
+  return Math.max(0, Math.ceil((user.lastFailedSignInAt.getTime() + seconds * 1000 - now) / 1000));
+}
+
+async function signInChecked(
+  email: string,
+  password: string,
+  userAgent?: string | null,
+  ipAddress?: string | null,
+  place?: string | null,
+  trustedDeviceToken?: string | null,
+  trusted = false,
+): Promise<SignedInSession | TwoStepPending> {
   const client = clientOf(userAgent, ipAddress, place);
   const user = await adminDb.user.findUnique({ where: { email } });
 
@@ -277,7 +370,8 @@ export async function login(
   const policy = lockoutPolicy();
   const now = Date.now();
   if (user.lockedUntil) {
-    if (user.lockedUntil.getTime() > now) {
+    const wait = trusted ? 0 : accountWaitSeconds(user, now);
+    if (wait > 0) {
       await recordSignInEvent({
         userId: user.id,
         email: user.email,
@@ -285,29 +379,22 @@ export async function login(
         reason: "LOCKED",
         client,
       });
-      throw new RateLimitedError();
+      throw new RateLimitedError(`Too many sign-in attempts. Please wait ${wait} second${wait === 1 ? "" : "s"} and try again.`, wait);
     }
-    // The lock has run out: time-based unlock.
-    await adminDb.user.update({
-      where: { id: user.id },
-      data: { lockedUntil: null, failedSignInCount: 0 },
-    });
-    user.failedSignInCount = 0;
-    await recordAuthAuditEvent(user.id, "auth.unlocked", { by: "timeout" });
+    if (user.lockedUntil.getTime() <= now) {
+      // The lock window has run out: time-based unlock.
+      await adminDb.user.update({
+        where: { id: user.id },
+        data: { lockedUntil: null, failedSignInCount: 0 },
+      });
+      user.failedSignInCount = 0;
+      await recordAuthAuditEvent(user.id, "auth.unlocked", { by: "timeout" });
+    }
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) {
-    const failures = user.failedSignInCount + 1;
-    const locking = failures >= policy.maxFailures;
-    await adminDb.user.update({
-      where: { id: user.id },
-      data: {
-        failedSignInCount: failures,
-        lastFailedSignInAt: new Date(now),
-        ...(locking ? { lockedUntil: new Date(now + policy.durationMs) } : {}),
-      },
-    });
+    const { failures, locking } = await incrementFailedSignIn(user.id);
     if (locking) {
       await recordSignInEvent({
         userId: user.id,
@@ -346,13 +433,63 @@ export async function login(
     throw new AccountDeactivatedError();
   }
 
-  if (user.failedSignInCount > 0 || user.lockedUntil) {
+  const requirement = await signInRequirement(user.id, trustedDeviceToken);
+  // The counter is reset only once every step is done: with a second step still
+  // owed (here, or in twoStepSignInService.finish) wrong codes keep accumulating.
+  if (requirement === "NONE" && (user.failedSignInCount > 0 || user.lockedUntil)) {
     await adminDb.user.update({
       where: { id: user.id },
       data: { failedSignInCount: 0, lockedUntil: null },
     });
   }
+  if (requirement !== "NONE") {
+    const { token, expiresAt } = await tenantTwoStep.issueChallenge(user.id, requirement, client);
+    if (requirement === "ENROL") await recordAuthAuditEvent(user.id, "auth.two_step.enrolment_forced");
+    return {
+      twoStepRequired: true,
+      purpose: requirement,
+      challengeToken: token,
+      challengeExpiresAt: expiresAt,
+      userId: user.id,
+      organizationSlug: access.organizations[0]?.slug ?? null,
+      access,
+    };
+  }
 
+  return completeSignIn(user, access, client);
+}
+
+/**
+ * Counts one failed attempt (wrong password or wrong second-step code) atomically:
+ * the database increments the counter, so parallel guesses cannot overwrite each
+ * other, and the lock is set from the value the database returned.
+ */
+export async function incrementFailedSignIn(userId: string): Promise<{ failures: number; locking: boolean }> {
+  const policy = lockoutPolicy();
+  const now = Date.now();
+  const row = await adminDb.user.update({
+    where: { id: userId },
+    data: { failedSignInCount: { increment: 1 }, lastFailedSignInAt: new Date(now) },
+    select: { failedSignInCount: true },
+  });
+  const failures = row.failedSignInCount;
+  const locking = failures >= policy.maxFailures;
+  if (locking) {
+    await adminDb.user.update({ where: { id: userId }, data: { lockedUntil: new Date(now + policy.durationMs) } });
+  }
+  return { failures, locking };
+}
+
+/**
+ * Issues the session and records the sign-in. Called once every required step
+ * is done: straight after the password, or after the second step (FIG-1134).
+ */
+export async function completeSignIn(
+  user: { id: string; email: string },
+  access: AccessState,
+  client: ClientInfo,
+  opts: { secondStep?: "totp" | "backup" | "enrolment" | "trusted_device" } = {},
+): Promise<SignedInSession> {
   const session = await createSession(user.id, { client });
   await recordSignInEvent({
     userId: user.id,
@@ -371,8 +508,12 @@ export async function login(
       deviceLabel: session.deviceLabel,
       client,
     });
+    // An account with two-step on is told about a device it has not signed in from before.
+    if (await tenantTwoStep.isEnabled(user.id)) {
+      await sendSecurityAlert(user.id, "new_device", { device: session.deviceLabel, place: client.place ?? null });
+    }
   }
-  await recordAuthAuditEvent(user.id, "auth.login");
+  await recordAuthAuditEvent(user.id, "auth.login", opts.secondStep ? { secondStep: opts.secondStep } : undefined);
 
   const organizationSlug = access.organizations[0]?.slug ?? null;
   return {
@@ -439,7 +580,11 @@ export async function resetPassword(
 
   const passwordHash = await hashPassword(newPassword);
   await adminDb.user.update({ where: { id: userId }, data: { passwordHash } });
+  // UC-F2: the reset link went to the mailbox, so finishing it proves the person controls it.
+  await adminDb.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } });
   await revokeAllSessionsForUser(userId, "PASSWORD_RESET");
+  // A trusted device skips the second step: a reset must not leave one valid.
+  await revokeAllTrustedDevices(userId);
   await recordAuthAuditEvent(userId, "auth.password_reset");
 }
 
@@ -462,6 +607,37 @@ async function requireUsableInvite(tokenHash: string) {
 }
 
 /**
+ * UC-F2 (audit S-3): an invitee must choose a password at accept time when they have none yet, or when the account's
+ * mailbox was never proved (it was made by public signup, possibly by someone other than the mailbox owner). The link in
+ * the invite email is what proves the mailbox.
+ */
+function needsFreshPassword(user: { passwordHash: string | null; emailVerifiedAt: Date | null }): boolean {
+  return !user.passwordHash || !user.emailVerifiedAt;
+}
+
+/**
+ * The refusal an unproved account gets when it tries to accept without choosing a new password (UC-F2). A coded
+ * validation error (`EMAIL_NOT_VERIFIED` in `fieldErrors`) whose message carries the address of the verify route, so any
+ * client, including the frozen accept-invite page that shows `error` as text, can tell the person where to go.
+ */
+export class InviteEmailNotVerifiedError extends ValidationError {
+  constructor(token: string) {
+    const message = `For your security, finish joining from this link, where you choose a new password: ${inviteVerifyUrl(token)}`;
+    super(message, [{ path: "token", message, code: "EMAIL_NOT_VERIFIED" }]);
+    this.name = "InviteEmailNotVerifiedError";
+  }
+}
+
+/**
+ * Read-only lookup for the NEW verify route (UC-F2): who the invite is for, and whether they must choose a fresh
+ * password to prove they own the mailbox. Does not consume the token.
+ */
+export async function getInviteVerification(token: string): Promise<{ email: string; needsPassword: boolean }> {
+  const membership = await requireUsableInvite(hashInviteToken(token));
+  return { email: membership.user.email, needsPassword: needsFreshPassword(membership.user) };
+}
+
+/**
  * Read-only lookup for the /accept-invite page (FIG-593) -- does not
  * consume the token, so the page can decide whether to show a password
  * field (a brand-new invitee has no password yet) without spending the
@@ -471,6 +647,8 @@ export async function getInviteInfo(
   token: string,
 ): Promise<{ email: string; requiresPassword: boolean }> {
   const membership = await requireUsableInvite(hashInviteToken(token));
+  // The frozen accept-invite page reads this and must behave exactly as before for every account (hard rule 1), so it is
+  // unchanged. An account whose mailbox nobody has proved is handled by `getInviteVerification` and the new verify route.
   return {
     email: membership.user.email,
     // with Figbloom sign-in, the password is for a Figbloom account the person doesn't have linked yet
@@ -490,13 +668,26 @@ export async function acceptMembershipInvite(
   userAgent?: string | null,
   ipAddress?: string | null,
   place?: string | null,
-): Promise<{
-  token: string;
-  expiresAt: Date;
-  userId: string;
-  organizationSlug: string;
-  notice?: string;
-}> {
+  trustedDeviceToken?: string | null,
+): Promise<
+  | {
+      token: string;
+      expiresAt: Date;
+      userId: string;
+      organizationSlug: string;
+      /** Set when the person already had a Figbloom account and must use its password next time. */
+      notice?: string;
+    }
+  | {
+      twoStepRequired: true;
+      purpose: "VERIFY" | "ENROL";
+      challengeToken: string;
+      challengeExpiresAt: Date;
+      userId: string;
+      organizationSlug: string;
+      notice?: undefined;
+    }
+> {
   const tokenHash = hashInviteToken(token);
 
   // Validate the password *before* consuming the single-use token -- doing
@@ -505,8 +696,10 @@ export async function acceptMembershipInvite(
   // retried) if validation failed.
   const preview = await requireUsableInvite(tokenHash);
   const figbloom = figbloomSignInEnabled();
-  const needsPassword = figbloom ? !preview.user.identitySub : !preview.user.passwordHash;
+  const needsPassword = figbloom ? !preview.user.identitySub : needsFreshPassword(preview.user);
   if (needsPassword) {
+    // An account with a password nobody proved must go through the verify route; it is never accepted on the old password.
+    if (!figbloom && hasUnprovedPassword(preview.user) && !password) throw new InviteEmailNotVerifiedError(token);
     if (!password || !isPasswordStrongEnough(password)) {
       throw new ValidationError(
         `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
@@ -535,10 +728,24 @@ export async function acceptMembershipInvite(
   }
   const { membership, user } = activated;
 
-  if (!figbloom && !user.passwordHash) {
+  if (!figbloom && needsFreshPassword(user)) {
     // `password` was already validated above against this same branch.
+    const hadUnprovedPassword = Boolean(user.passwordHash);
     const passwordHash = await hashPassword(password as string);
-    await adminDb.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await adminDb.user.update({
+      where: { id: user.id },
+      data: { passwordHash, emailVerifiedAt: new Date(), failedSignInCount: 0, lockedUntil: null },
+    });
+    if (hadUnprovedPassword) {
+      // The account existed before this invite with a password nobody proved (public signup). Whoever chose that password
+      // may not be the mailbox owner, so everything they set up on it stops working: sessions, trusted devices, second step.
+      await revokeAllSessionsForUser(user.id, "EMAIL_NOT_VERIFIED");
+      await revokeAllTrustedDevices(user.id);
+      await tenantTwoStep.disable(user.id);
+      await recordAuthAuditEvent(user.id, "auth.email_verified_by_invite_replaced_password");
+    } else {
+      await recordAuthAuditEvent(user.id, "auth.email_verified_by_invite");
+    }
   }
 
   await recordAuditEvent({
@@ -555,6 +762,27 @@ export async function acceptMembershipInvite(
   else await memberChanged(membership.organizationId, user.id);
 
   const client = clientOf(userAgent, ipAddress, place);
+
+  // The link proves the mailbox, not the second factor: apply the same decision as
+  // password sign-in (own two-step, or the organisation's policy) before any session.
+  const requirement = await signInRequirement(user.id, trustedDeviceToken);
+  if (requirement !== "NONE") {
+    const challenge = await tenantTwoStep.issueChallenge(user.id, requirement, client);
+    if (requirement === "ENROL") await recordAuthAuditEvent(user.id, "auth.two_step.enrolment_forced");
+    const org = await adminDb.organization.findUniqueOrThrow({
+      where: { id: membership.organizationId },
+      select: { slug: true },
+    });
+    return {
+      twoStepRequired: true,
+      purpose: requirement,
+      challengeToken: challenge.token,
+      challengeExpiresAt: challenge.expiresAt,
+      userId: user.id,
+      organizationSlug: org.slug,
+    };
+  }
+
   const {
     token: sessionToken,
     expiresAt,

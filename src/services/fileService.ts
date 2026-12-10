@@ -5,6 +5,7 @@ import { deny, hasPermission } from "../auth/context";
 import { NotFoundError, ValidationError } from "../auth/errors";
 import { adminDb } from "../db/adminClient";
 import { ApiError } from "../lib/apiErrors";
+import { assertStorageAvailable } from "./orgLimitService";
 import { recordAuditEvent } from "../repositories/auditEvents";
 import {
   createFileRecord,
@@ -17,6 +18,7 @@ import {
   checkFileName,
   extensionOf,
   findAllowedType,
+  sanitiseFileName,
   type FilePolicy,
 } from "../storage/policy";
 import { buildStorageKey } from "../storage/keys";
@@ -147,13 +149,14 @@ function validateDeclared(policy: FilePolicy, input: { name: string; mimeType: s
     issues.push({ path: "checksumSha256", message: "The checksum must be a 64-character hex SHA-256.", code: "FILE_CHECKSUM_INVALID" });
   }
   if (issues.length > 0) throw refused(issues);
-  return nameCheck.name;
+  return sanitiseFileName(nameCheck.name);
 }
 
 export async function createUpload(ctx: AuthContext, input: CreateUploadInput) {
   requireCreate(ctx, input.purpose);
   const policy = FILE_POLICIES[input.purpose];
   const name = validateDeclared(policy, input);
+  await assertStorageAvailable(ctx.organizationId, input.sizeBytes); // B7.02: the platform may cap an organisation's storage.
 
   const id = randomUUID();
   const storageKey = buildStorageKey(ctx.organizationId, input.purpose.toLowerCase(), id);
@@ -294,7 +297,22 @@ function quarantined() {
 async function loadVisible(ctx: AuthContext, fileId: string): Promise<File> {
   const file = await getFileById(ctx.organizationId, fileId);
   if (!file || file.status === "DELETED" || !canRead(ctx, file)) throw new NotFoundError("File", fileId);
+  await assertAttachmentFileAccess(ctx, file);
   return file;
+}
+
+/**
+ * A file attached to a record is as private as the record. Holding `attachments.manage` is not enough to open another person's
+ * attachment by its file id: the caller must also be able to open the lead, deal, contact, company or task it hangs off (the same
+ * check the attachment routes make). A file not yet attached to anything has no record to check and stays as it was.
+ */
+async function assertAttachmentFileAccess(ctx: AuthContext, file: File): Promise<void> {
+  if (file.purpose !== "ATTACHMENT" || file.ownerMembershipId === ctx.membershipId) return;
+  const linked = await adminDb.attachment.findFirst({ where: { fileId: file.id, organizationId: ctx.organizationId, deletedAt: null }, select: { id: true } });
+  if (!linked) return; // not attached to a record yet: nothing further to check
+  // Loaded on use: the attachment service imports this one.
+  const { assertAttachmentRecordAccess } = await import("./attachmentService");
+  await assertAttachmentRecordAccess(ctx, linked.id);
 }
 
 export async function getFile(ctx: AuthContext, fileId: string) {
@@ -319,6 +337,22 @@ export async function getDownloadLink(ctx: AuthContext, fileId: string) {
   return { file, download: { url: link.url, expiresAt: link.expiresAt } };
 }
 
+/**
+ * A download link for a file the caller has already been authorised to read by
+ * some other rule (an attachment is readable by whoever can open its record).
+ * The link is as short-lived as any other.
+ */
+export async function issueDownloadLinkAuthorised(file: File) {
+  assertServable(file);
+  const link = await getStorageDriver().signDownload(file.storageKey, {
+    expiresInSeconds: DOWNLOAD_LINK_SECONDS,
+    fileName: file.name,
+    contentType: file.mimeType,
+    disposition: "attachment",
+  });
+  return { file, download: { url: link.url, expiresAt: link.expiresAt } };
+}
+
 /** The bytes themselves, for the authenticated content route. */
 export async function readFileContent(ctx: AuthContext, fileId: string) {
   const file = await loadVisible(ctx, fileId);
@@ -330,6 +364,11 @@ export async function readFileContent(ctx: AuthContext, fileId: string) {
 export async function deleteFile(ctx: AuthContext, fileId: string) {
   const file = await loadVisible(ctx, fileId);
   if (!canManage(ctx, file)) throw new NotFoundError("File", fileId);
+  return markFileDeleted(ctx, file);
+}
+
+/** Soft-deletes a file the caller has already been authorised to remove (kept until the retention purge removes its bytes). */
+export async function markFileDeleted(ctx: AuthContext, file: Pick<File, "id" | "purpose" | "status">) {
   const deleted = await updateFileRecord(ctx.organizationId, file.id, {
     status: "DELETED",
     deletedAt: new Date(),
@@ -395,6 +434,8 @@ export interface PurgeOptions {
   /** Days a deleted file's bytes are kept; defaults to `DEFAULT_RETENTION_DAYS`. Retention rules (B4.05) will supply this per organisation. */
   retentionDays?: number;
   now?: Date;
+  /** Limits the purge to one organisation (the background job runs once per organisation). Omitted: every organisation. */
+  organizationId?: string;
 }
 
 /**
@@ -408,14 +449,26 @@ export async function purgeDeletedFiles(options: PurgeOptions = {}) {
   const cutoff = new Date(now.getTime() - (options.retentionDays ?? DEFAULT_RETENTION_DAYS) * 86_400_000);
   const driver = getStorageDriver();
 
+  const orgFilter = options.organizationId ? { organizationId: options.organizationId } : {};
+
   // Uploads that were never completed become deleted files after a day.
   await adminDb.file.updateMany({
-    where: { status: "UPLOADING", uploadExpiresAt: { lt: new Date(now.getTime() - 86_400_000) } },
+    where: { ...orgFilter, status: "UPLOADING", uploadExpiresAt: { lt: new Date(now.getTime() - 86_400_000) } },
     data: { status: "DELETED", deletedAt: now },
   });
 
+  // Deleted files, and quarantined (infected) files, whose bytes outlived the window. A quarantined file has no
+  // deletion time, so its last change (the quarantine) counts. The row stays with `purged_at` set; deleting an
+  // object that is already gone is not an error (the drivers treat it as a no-op).
   const due = await adminDb.file.findMany({
-    where: { status: "DELETED", purgedAt: null, deletedAt: { lte: cutoff } },
+    where: {
+      ...orgFilter,
+      purgedAt: null,
+      OR: [
+        { status: "DELETED", deletedAt: { lte: cutoff } },
+        { status: "QUARANTINED", updatedAt: { lte: cutoff } },
+      ],
+    },
     select: { id: true, storageKey: true },
     take: 500,
   });

@@ -9,15 +9,21 @@ import { presignUrl, signRequestHeaders, uriEncode, type Credentials } from "./s
 import type { CredentialsProvider } from "./instanceCredentials";
 
 export interface S3DriverOptions {
-  /** Endpoint origin, for example `https://s3.eu-west-1.amazonaws.com` or a MinIO/R2 URL. */
+  /** Endpoint origin, for example `https://s3.eu-west-1.amazonaws.com` or a MinIO URL. */
   endpoint: string;
+  /**
+   * Optional origin that browsers can reach, used only for the signed links
+   * handed out (signUpload, signDownload). The signature covers that host.
+   * Server-side calls keep using `endpoint`. Unset means links use `endpoint`.
+   */
+  publicEndpoint?: string;
   region: string;
   bucket: string;
   /** A fixed key; or leave both out and give `credentialsProvider` (e.g. the server's role). */
   accessKeyId?: string;
   secretAccessKey?: string;
   credentialsProvider?: CredentialsProvider;
-  /** Path-style (`endpoint/bucket/key`) is the default; virtual-hosted style puts the bucket in the host. */
+  /** Path-style (`endpoint/bucket/key`) when true or unset; false is virtual-hosted style (bucket in the host, as on Amazon S3). */
   forcePathStyle?: boolean;
   now?: () => Date;
   fetchImpl?: typeof fetch;
@@ -49,8 +55,8 @@ export class S3Driver implements StorageDriver {
     return { ...c, region: this.options.region, service: "s3" };
   }
 
-  private objectUrl(key: string): string {
-    const endpoint = new URL(this.options.endpoint);
+  private objectUrl(key: string, base: string = this.options.endpoint): string {
+    const endpoint = new URL(base);
     const encodedKey = uriEncode(key, false);
     if (this.options.forcePathStyle ?? true) {
       return `${endpoint.origin}/${this.options.bucket}/${encodedKey}`;
@@ -104,7 +110,7 @@ export class S3Driver implements StorageDriver {
     const now = this.now();
     const url = presignUrl({
       method: "PUT",
-      url: this.objectUrl(key),
+      url: this.objectUrl(key, this.options.publicEndpoint ?? this.options.endpoint),
       credentials: await this.credentials(),
       expiresInSeconds: options.expiresInSeconds,
       now,
@@ -123,7 +129,7 @@ export class S3Driver implements StorageDriver {
     const safeName = options.fileName.replace(/["\\\r\n]/g, "_");
     const url = presignUrl({
       method: "GET",
-      url: this.objectUrl(key),
+      url: this.objectUrl(key, this.options.publicEndpoint ?? this.options.endpoint),
       credentials: await this.credentials(),
       expiresInSeconds: options.expiresInSeconds,
       now,

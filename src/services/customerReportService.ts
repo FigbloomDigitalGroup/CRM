@@ -40,7 +40,7 @@ function parseDays(value: unknown, label: string, max: number): number {
 // Dormancy threshold (the per-organisation default)
 // ---------------------------------------------------------------------------
 
-async function loadDormancyDays(organizationId: string): Promise<number> {
+export async function loadDormancyDays(organizationId: string): Promise<number> {
   const row = await adminDb.organizationSetting.findUnique({
     where: { organizationId_key: { organizationId, key: DORMANCY_SETTING_KEY } },
   });
@@ -198,7 +198,7 @@ export async function getSalesBySalesperson(
   const scope = getReportScope(ctx);
   if (!scope.deals) throw deny(ctx, "deals.view.own (or .all)", ["deals.view.own"]);
   const ownOnly = scope.mode === "personal" && scope.deals === "own";
-  const canSeeValue = ownOnly || hasPermission(ctx, "deals.view.value");
+  const canSeeValue = (ownOnly && !ctx.hiddenFields?.includes("deal.value")) || hasPermission(ctx, "deals.view.value");
 
   const { dateFrom, dateTo, dateToQuery } = resolveRange(filters);
   const repoFilters = {

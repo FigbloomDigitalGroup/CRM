@@ -6,7 +6,12 @@ import { barPageHeaders } from "@/auth/figbloom/bar";
 import { CRM_URL_HEADER } from "@/auth/figbloom/accountSwitch";
 
 /**
- * Four jobs, all before any page or route runs:
+ * Every request gets one id (P1.02, FIG-1124), kept if the caller sent a usable one (same rule as `newRequestId` in
+ * `src/lib/apiErrors.ts`, repeated here because that module reaches the database client). It goes to the route on the
+ * request headers (so `handleRoute` and the logger use the same id, with the path and method for the metrics) and back to
+ * the caller on the response.
+ *
+ * Then, all before any page or route runs:
  *
  * 1. Sign-in without a click (ERP PORTAL_CONTRACT.md 5.2; src/auth/figbloom/autoSignIn.ts): someone arriving from
  *    Figbloom (`?figbloom_company=` or `?figbloom=1`) without a CRM session starts Figbloom sign-in by itself, and comes
@@ -22,7 +27,28 @@ import { CRM_URL_HEADER } from "@/auth/figbloom/accountSwitch";
  *
  * Runs on the Node.js runtime so the switches are read on every request, not baked in when the image is built.
  */
+function requestIdFor(incoming: string | null): string {
+  const clean = incoming?.trim();
+  return clean && /^[A-Za-z0-9._:-]{8,128}$/.test(clean) ? clean : crypto.randomUUID();
+}
+
+function passThrough(
+  request: NextRequest,
+  requestId: string,
+  extra: { requestHeaders?: Headers; responseHeaders?: Record<string, string> } = {},
+) {
+  const headers = new Headers(extra.requestHeaders ?? request.headers);
+  headers.set("x-request-id", requestId);
+  headers.set("x-fb-path", request.nextUrl.pathname);
+  headers.set("x-fb-method", request.method);
+  const res = NextResponse.next({ request: { headers } });
+  res.headers.set("x-request-id", requestId);
+  for (const [name, value] of Object.entries(extra.responseHeaders ?? {})) res.headers.set(name, value);
+  return res;
+}
+
 export function middleware(request: NextRequest) {
+  const requestId = requestIdFor(request.headers.get("x-request-id"));
   const { pathname } = request.nextUrl;
   const isApi = pathname.startsWith("/api/");
 
@@ -48,16 +74,13 @@ export function middleware(request: NextRequest) {
   if (redirect) return NextResponse.redirect(new URL(redirect, request.url));
 
   if (!isCsrfProtectedRequest(request.method, pathname)) {
-    if (isApi) return NextResponse.next();
-    const headers = barPageHeaders();
+    if (isApi) return passThrough(request, requestId);
     // the page asked for, for the organisation layout (a layout can't see the URL): a ?figbloom_company= link to an
     // organisation the person isn't in switches accounts (src/auth/figbloom/accountSwitch.ts). Always set here, so a
     // header sent by the browser is never trusted.
     const forwarded = new Headers(request.headers);
     forwarded.set(CRM_URL_HEADER, `${pathname}${request.nextUrl.search}`);
-    const response = NextResponse.next({ request: { headers: forwarded } });
-    for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
-    return response;
+    return passThrough(request, requestId, { requestHeaders: forwarded, responseHeaders: barPageHeaders() });
   }
 
   const allowed = allowedOrigins({
@@ -71,11 +94,10 @@ export function middleware(request: NextRequest) {
     { origin: request.headers.get("origin"), referer: request.headers.get("referer") },
     allowed,
   );
-  if (ok) return NextResponse.next();
+  if (ok) return passThrough(request, requestId);
 
   // Same shape as `buildErrorResponse` (src/lib/apiErrors.ts), built inline
   // because that module reaches the database client, which this file must not load.
-  const requestId = crypto.randomUUID();
   const message = "Cross-origin request rejected: Origin does not match this app.";
   return NextResponse.json(
     { error: message, code: "CSRF_REJECTED", message, fieldErrors: [], requestId },

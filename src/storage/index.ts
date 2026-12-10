@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { instanceRoleCredentials } from "./instanceCredentials";
 import { LocalDriver } from "./localDriver";
 import { S3Driver } from "./s3Driver";
+import { resolveS3Config } from "./s3Config";
 import type { StorageDriver } from "./types";
 
 /**
@@ -13,14 +14,21 @@ import type { StorageDriver } from "./types";
  *   STORAGE_SIGNING_SECRET    Signs local links. Required in production;
  *                             outside production it falls back to
  *                             DEV_SESSION_SECRET so development needs no setup.
- *   S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY,
- *   S3_FORCE_PATH_STYLE       S3-compatible driver. Keys come from a secret
- *                             manager, never from a committed file. With
- *                             neither key set, it signs with the AWS server's
- *                             own role (instanceCredentials.ts; Figbloom's
- *                             AWS production, where IAM users are forbidden).
- *                             Setting only one of the two is a mistake and
- *                             refuses to start.
+ *   S3_REGION, S3_BUCKET     Required for `s3` (Amazon S3).
+ *   S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
+ *                             A fixed key, from a secret manager, never from a
+ *                             committed file. With neither set, the driver signs
+ *                             with the AWS server's own role (instanceCredentials.ts;
+ *                             Figbloom's AWS production, where IAM users are
+ *                             forbidden). Setting only one of the two is a
+ *                             mistake and refuses to start.
+ *   S3_ENDPOINT               Optional. Unset means https://s3.<S3_REGION>.amazonaws.com;
+ *                             set it for MinIO or another S3-compatible store.
+ *   S3_FORCE_PATH_STYLE       Optional. Default false on Amazon S3 (virtual-hosted),
+ *                             true with a custom endpoint. Explicit value wins.
+ *   S3_PUBLIC_ENDPOINT        Optional. Origin browsers use to reach the store;
+ *                             only the signed upload/download links are built
+ *                             against it. Server-side calls use S3_ENDPOINT.
  */
 let cached: StorageDriver | null = null;
 
@@ -29,22 +37,11 @@ export function resolveStorageDriver(env: NodeJS.ProcessEnv = process.env): Stor
   const chosen = env.STORAGE_DRIVER ?? (production ? undefined : "local");
 
   if (chosen === "s3") {
-    const need = (name: string) => {
-      const value = env[name];
-      if (!value) throw new Error(`${name} is required when STORAGE_DRIVER=s3.`);
-      return value;
-    };
-    const keyId = env.S3_ACCESS_KEY_ID;
-    const secret = env.S3_SECRET_ACCESS_KEY;
-    if (Boolean(keyId) !== Boolean(secret)) {
-      throw new Error("Set both S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, or neither (to use the server's AWS role).");
-    }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose: the driver does not take this flag
+    const { usesAwsDefaultEndpoint: _aws, accessKeyId, secretAccessKey, ...config } = resolveS3Config(env);
     return new S3Driver({
-      endpoint: need("S3_ENDPOINT"),
-      region: need("S3_REGION"),
-      bucket: need("S3_BUCKET"),
-      ...(keyId && secret ? { accessKeyId: keyId, secretAccessKey: secret } : { credentialsProvider: instanceRoleCredentials() }),
-      forcePathStyle: env.S3_FORCE_PATH_STYLE !== "false",
+      ...config,
+      ...(accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : { credentialsProvider: instanceRoleCredentials() }),
     });
   }
   if (chosen === "local") {

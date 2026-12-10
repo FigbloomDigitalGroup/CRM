@@ -395,8 +395,8 @@ export async function updateMyPreferences(
       await requireFeature(ctx.organizationId, OWN_COLOURS_TOGGLE);
       const theme = (data.theme as string | undefined) ?? row?.theme ?? org.defaultTheme;
       const page = (data.pageColour as string | undefined) ?? row?.pageColour ?? org.defaultPageColour;
-      const light = findPageColour((data.toggleLightPage as string | undefined) ?? row?.toggleLightPage ?? BRAND_TOGGLE_LIGHT)?.hex ?? "#FFFFFF";
-      const dark = findPageColour((data.toggleDarkPage as string | undefined) ?? row?.toggleDarkPage ?? BRAND_TOGGLE_DARK)?.hex ?? "#1C2120";
+      const light = findPageColour((data.toggleLightPage as string | undefined) ?? row?.toggleLightPage ?? BRAND_TOGGLE_LIGHT)?.hex ?? "#FAF9F7";
+      const dark = findPageColour((data.toggleDarkPage as string | undefined) ?? row?.toggleDarkPage ?? BRAND_TOGGLE_DARK)?.hex ?? "#0F1512";
       const matchDevice = findPageColour(page)?.hex === null;
       // "Match my device" can land on either side of the switch, so both must stay readable.
       const bases = matchDevice && input.ownColours.page === undefined ? [light, dark] : [light];
@@ -507,7 +507,7 @@ function hashToken(token: string): string {
 }
 
 /**
- * Puts the look back to the brand defaults, Forest on White, with the light/dark
+ * Puts the look back to the brand defaults, Sky on White, with the light/dark
  * pair at White and Dark and comfortable density. Only the appearance resets;
  * start page, sidebar and date/time choices stay. Returns a one-time undo token
  * good for ten minutes. When the organisation has switched personalisation off,

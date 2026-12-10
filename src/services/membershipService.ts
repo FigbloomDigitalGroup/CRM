@@ -1,4 +1,7 @@
+import { settingsPath } from "@/lib/settingsLinks";
 import { invalidateMeContext } from "./meContextCache";
+import { emitTeamActivity } from "./teamActivityNotifier";
+import { findAssignableRole } from "../repositories/roles";
 import { withAvatars } from "./profileService";
 import { requiredFeatureForRole, roleIsAvailable } from "../auth/permissions";
 import { loadFeatureConfig } from "../lib/featureConfig";
@@ -11,9 +14,12 @@ import {
   ReassignmentRequiredError,
   ValidationError,
 } from "../auth/errors";
+import { inviteUrlFor } from "../auth/inviteLinks";
 import { generateInviteToken } from "../auth/membershipInvite";
 import { revokeSessionsForUser } from "../auth/session";
 import { adminDb } from "../db/adminClient";
+import { withOrgContext } from "../db/orgScopedClient";
+import { assertSeatAvailable } from "./orgLimitService";
 import { recordAuditEvent } from "../repositories/auditEvents";
 import {
   countActiveManagementMemberships,
@@ -41,7 +47,7 @@ const MANAGE = "membership.manage";
 const ASSIGN_ROLE = "role.assign";
 
 /**
- * A flag-gated role (Customer Support, B1.01) cannot be given to anyone until
+ * A flag-gated role (B1.01; none exists today) cannot be given to anyone until
  * the organisation switches its feature on: a member holding it would carry
  * no permissions at all, which is a trap, not a role.
  */
@@ -102,7 +108,7 @@ export async function inviteMember(
     throw new ValidationError("Name and email are required.");
   }
 
-  const role = await adminDb.role.findUnique({ where: { key: input.roleKey } });
+  const role = await findAssignableRole(ctx.organizationId, input.roleKey);
   if (!role) {
     throw new ValidationError(`Unknown role "${input.roleKey}".`);
   }
@@ -122,6 +128,8 @@ export async function inviteMember(
       "This person is deactivated -- reactivate them instead of sending a new invite.",
     );
   }
+  // B7.02: a new invitation takes a seat; re-sending one that is already pending does not.
+  if (existing?.status !== "PENDING") await assertSeatAvailable(ctx.organizationId);
 
   const { plaintext, tokenHash, expiresAt } = generateInviteToken();
   const membership = await upsertPendingInvite({
@@ -133,7 +141,7 @@ export async function inviteMember(
     invitedByMembershipId: ctx.membershipId,
   });
 
-  await sendMembershipInviteEmail(user.email, buildAcceptUrl(plaintext));
+  await sendMembershipInviteEmail(user.email, inviteUrlFor(user, buildAcceptUrl(plaintext)));
 
   await recordAuditEvent({
     organizationId: ctx.organizationId,
@@ -143,6 +151,7 @@ export async function inviteMember(
     entityId: membership.id,
     metadata: { email: user.email, roleKey: role.key },
   });
+  await emitTeamActivity({ organizationId: ctx.organizationId, eventKey: "MEMBER_CHANGE", actorMembershipId: ctx.membershipId, entityType: "Membership", entityId: membership.id, label: user.name, route: settingsPath("members").slice(1), detail: { action: "INVITED" } });
 
   // the Figbloom platform (ERP PORTAL_CONTRACT.md 4.2; off unless PLATFORM_MEMBERS=on): a re-invite ends access
   await memberChanged(ctx.organizationId, user.id);
@@ -195,7 +204,7 @@ export async function resendAdminInvite(
 
   const { plaintext, tokenHash, expiresAt } = generateInviteToken();
   await setInviteToken(membershipId, tokenHash, expiresAt);
-  await sendMembershipInviteEmail(membership.user.email, buildAcceptUrl(plaintext));
+  await sendMembershipInviteEmail(membership.user.email, inviteUrlFor(membership.user, buildAcceptUrl(plaintext)));
 
   await recordAuditEvent({
     organizationId,
@@ -224,24 +233,32 @@ export async function resendInvite(
   );
 }
 
+/**
+ * A member who moves to another role gets that role's home and full sidebar. Their own record (leads, deals, tasks, notes) stays on the same
+ * membership, so it moves with them; what is cleared is only the layout choices made for the old role: pages hidden from the sidebar and a
+ * saved start page. Colours, density, formats and notification choices are kept.
+ */
+async function resetPersonalLayoutForNewRole(organizationId: string, membershipId: string): Promise<void> {
+  await withOrgContext(organizationId, async (tx) => {
+    const row = await tx.userPreference.findFirst({ where: { organizationId, membershipId } });
+    if (!row) return;
+    const sidebar = row.sidebar && typeof row.sidebar === "object" && !Array.isArray(row.sidebar) ? (row.sidebar as Record<string, unknown>) : {};
+    await tx.userPreference.update({ where: { id: row.id }, data: { startPage: null, sidebar: { ...sidebar, hidden: [] } } });
+  });
+}
+
 export async function changeMemberRole(
   ctx: AuthContext,
   membershipId: string,
   roleKey: string,
 ) {
   requirePermission(ctx, ASSIGN_ROLE);
-  // Needed: a role change inside CRM makes the role CRM's own (clears adminFromCompany), so without this a company-made
-  // admin could re-assign Management to themselves and keep it after the company level takes it away.
-  if (ctx.membershipId === membershipId) {
-    throw new ValidationError("You cannot change your own role.");
-  }
-
   const membership = await findMembershipById(ctx.organizationId, membershipId);
   if (!membership) {
     throw new NotFoundError("Membership", membershipId);
   }
 
-  const role = await adminDb.role.findUnique({ where: { key: roleKey } });
+  const role = await findAssignableRole(ctx.organizationId, roleKey);
   if (!role) {
     throw new ValidationError(`Unknown role "${roleKey}".`);
   }
@@ -257,9 +274,16 @@ export async function changeMemberRole(
       "Cannot change the role of the last active Management member.",
     );
   }
+  // The last-Management safeguard speaks first (it is the clearer reason); every other self-change stops here.
+  // Needed: a role change inside CRM makes the role CRM's own (clears adminFromCompany), so without this a company-made
+  // admin could re-assign Management to themselves and keep it after the company level takes it away.
+  if (ctx.membershipId === membershipId) {
+    throw new ValidationError("You cannot change your own role.");
+  }
 
   const previousRoleKey = membership.role.key;
   const updated = await setMembershipRole(membershipId, role.id);
+  if (previousRoleKey !== role.key) await resetPersonalLayoutForNewRole(ctx.organizationId, membershipId);
 
   await recordAuditEvent({
     organizationId: ctx.organizationId,
@@ -372,6 +396,8 @@ export async function removeMember(ctx: AuthContext, membershipId: string) {
     throw new ReassignmentRequiredError(checklist);
   }
 
+  const removedUser = await adminDb.user.findUnique({ where: { id: membership.userId }, select: { name: true } });
+  const removedName = removedUser?.name ?? "a team member";
   const updated = await removeMembership(membershipId, ctx.membershipId);
   const sessionsRevoked = await endSessionsForLostAccess(
     ctx.organizationId,
@@ -388,6 +414,7 @@ export async function removeMember(ctx: AuthContext, membershipId: string) {
     previousValue: { status: membership.status, roleKey: membership.role.key },
     metadata: { sessionsRevoked },
   });
+  await emitTeamActivity({ organizationId: ctx.organizationId, eventKey: "MEMBER_CHANGE", actorMembershipId: ctx.membershipId, entityType: "Membership", entityId: membershipId, label: removedName, route: settingsPath("members").slice(1), detail: { action: "REMOVED" } });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
   await memberChanged(ctx.organizationId, membership.userId);
@@ -442,6 +469,7 @@ export async function reactivateMember(ctx: AuthContext, membershipId: string) {
     );
   }
 
+  await assertSeatAvailable(ctx.organizationId); // B7.02: a reactivated member takes a seat again.
   const updated = await reactivateMembership(membershipId);
 
   await recordAuditEvent({

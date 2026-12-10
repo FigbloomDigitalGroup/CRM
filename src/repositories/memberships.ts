@@ -1,7 +1,9 @@
-import { MembershipStatus } from "@prisma/client";
+import { MembershipStatus, Prisma, type OrganizationStatus } from "@prisma/client";
+import { OrganizationUnavailableError } from "../auth/errors";
 import { effectivePermissionKeys } from "../auth/permissions";
 import { adminDb } from "../db/adminClient";
 import { loadFeatureConfig } from "../lib/featureConfig";
+import { hiddenFieldsOf, isReservedKey } from "../lib/roleLimits";
 
 export interface AddMembershipInput {
   organizationId: string;
@@ -77,32 +79,79 @@ export async function removeMembership(
 export async function resolveActiveMembership(
   userId: string,
   organizationId: string,
+  options: { allowOffboarding?: boolean } = {},
 ) {
-  const membership = await adminDb.membership.findFirst({
-    where: { userId, organizationId, status: MembershipStatus.ACTIVE },
-    include: {
-      role: { include: { rolePermissions: { include: { permission: true } } } },
-    },
-  });
+  // One statement for the membership, its role, the role's permission keys and the organisation's status (the nested Prisma `include` this
+  // replaces cost five separate statements on every request). Nothing is cached: it is read afresh on each call, so a removed membership,
+  // a changed role or a suspended organisation takes effect on the very next request. The feature configuration does not depend on the
+  // membership, so it is read at the same time.
+  const [rows, config] = await Promise.all([
+    adminDb.$queryRaw<
+      Array<{ id: string; user_id: string; organization_id: string; role_id: string; role_key: string; role_org: string | null; org_status: string; org_name: string; keys: string[]; grants: string[]; denies: string[] }>
+    >(Prisma.sql`
+      SELECT m.id, m.user_id, m.organization_id, r.id AS role_id, r.key AS role_key, r.organization_id AS role_org, o.status::text AS org_status, o.name AS org_name,
+             COALESCE(array_agg(p.key) FILTER (WHERE p.key IS NOT NULL), ARRAY[]::text[]) AS keys,
+             -- UC-C5 step 3: per-member overrides, applied after the role's keys (effectivePermissionKeys).
+             COALESCE((SELECT array_agg(mpo.permission_key) FROM membership_permission_overrides mpo WHERE mpo.membership_id = m.id AND mpo.effect = 'GRANT'), ARRAY[]::text[]) AS grants,
+             COALESCE((SELECT array_agg(mpo.permission_key) FROM membership_permission_overrides mpo WHERE mpo.membership_id = m.id AND mpo.effect = 'DENY'), ARRAY[]::text[]) AS denies
+      FROM memberships m
+      JOIN roles r ON r.id = m.role_id
+      JOIN organizations o ON o.id = m.organization_id
+      LEFT JOIN role_permissions rp ON rp.role_id = r.id
+      LEFT JOIN permissions p ON p.id = rp.permission_id
+      WHERE m.user_id = ${userId} AND m.organization_id = ${organizationId}
+        AND m.status = ${MembershipStatus.ACTIVE}::"MembershipStatus"
+        -- B7.06: a custom role counts only for its own organisation and only while it is not archived.
+        AND (r.organization_id IS NULL OR (r.organization_id = m.organization_id AND r.archived_at IS NULL))
+      GROUP BY m.id, r.id, r.key, r.organization_id, o.status, o.name
+      ORDER BY m.created_at ASC
+      LIMIT 1`),
+    // B1.01/B1.03: the keys a request carries are the role's catalogue keys
+    // adjusted for this organization's release, departure flags and (for
+    // Customer Support) role flag.
+    loadFeatureConfig(organizationId),
+  ]);
+  const membership = rows[0] ?? null;
 
   if (!membership) {
     return null;
   }
 
-  // B1.01/B1.03: the keys a request carries are the role's catalogue keys
-  // adjusted for this organization's release, departure flags and (for
-  // Customer Support) role flag.
-  const config = await loadFeatureConfig(organizationId);
+  // B6.05: the one choke point for "may this person use this organisation".
+  // Every request context, job-side membership lookup and /me call goes through
+  // here, so a suspended, offboarding or offboarded organisation serves nothing.
+  // Only the data-request routes pass `allowOffboarding`, so Management can still
+  // follow their export while the organisation is leaving.
+  const lock = membership.org_status as OrganizationStatus;
+  if (lock === "SUSPENDED" || lock === "OFFBOARDED" || (lock === "OFFBOARDING" && !options.allowOffboarding)) {
+    throw new OrganizationUnavailableError(lock, membership.org_name);
+  }
+
+  // B7.06: a custom role may hide fields from people who would otherwise see them (the owner of a deal, for its value). Built-in
+  // roles have no field rules, so they cost no extra query.
+  const hiddenFields = membership.role_org
+    ? hiddenFieldsOf(
+        Object.fromEntries(
+          (await adminDb.roleFieldRule.findMany({ where: { roleId: membership.role_id, organizationId: membership.organization_id } })).map(
+            (r) => [r.field, r.access],
+          ),
+        ),
+      )
+    : [];
+
   return {
     membershipId: membership.id,
-    userId: membership.userId,
-    organizationId: membership.organizationId,
-    roleKey: membership.role.key,
+    userId: membership.user_id,
+    organizationId: membership.organization_id,
+    roleKey: membership.role_key,
     permissionKeys: effectivePermissionKeys({
-      roleKey: membership.role.key,
-      catalogueKeys: membership.role.rolePermissions.map((rp) => rp.permission.key),
+      roleKey: membership.role_key,
+      catalogueKeys: membership.keys,
       config,
+      custom: membership.role_org !== null,
+      overrides: { grant: membership.grants.filter((k) => !isReservedKey(k)), deny: membership.denies },
     }),
+    ...(hiddenFields.length > 0 ? { hiddenFields } : {}),
   };
 }
 
@@ -140,6 +189,14 @@ export async function listAllMembershipsForAdmin(organizationId: string) {
     orderBy: { createdAt: "asc" },
   });
 
+  // B4.01: when each person last signed in here.
+  const lastSignIns = await adminDb.signInEvent.groupBy({
+    by: ["userId"],
+    where: { organizationId, outcome: "SUCCESS" },
+    _max: { createdAt: true },
+  });
+  const lastSignInByUser = new Map(lastSignIns.map((r) => [r.userId, r._max.createdAt]));
+
   const names = new Map(memberships.map((m) => [m.id, m.user.name]));
   const actor = (id: string | null) => (id ? (names.get(id) ?? null) : null);
   const now = Date.now();
@@ -166,6 +223,8 @@ export async function listAllMembershipsForAdmin(organizationId: string) {
     deactivatedByName: actor(m.deactivatedByMembershipId),
     removedAt: m.removedAt,
     removedByName: actor(m.removedByMembershipId),
+    /** B4.01: the most recent successful sign-in to this organisation, or null if they never have. */
+    lastSignInAt: lastSignInByUser.get(m.userId) ?? null,
     /** B1.05: set while the account is locked after repeated failed sign-ins. */
     lockedUntil: m.user.lockedUntil && m.user.lockedUntil.getTime() > now ? m.user.lockedUntil : null,
   }));

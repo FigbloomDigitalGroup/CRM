@@ -5,6 +5,7 @@ import { adminDb } from "../db/adminClient";
 import { logger } from "../lib/logger";
 import {
   sendDealWonHandoffEmail,
+  sendLeadPoolEmail,
   sendGenericNotificationEmail,
   sendLeadAssignedEmail,
   sendNotificationDigestEmail,
@@ -26,6 +27,7 @@ import {
 import { ValidationError } from "../auth/errors";
 import { ALWAYS_ON_TYPES } from "../notifications/catalogue";
 import { planEmail } from "./notificationDeliveryPolicy";
+import { pushToMember } from "../notifications/webPush";
 import {
   NOTIFICATION_TYPES,
   resolveEffectivePreference,
@@ -81,6 +83,9 @@ async function dispatch(
     switch (templateKey) {
       case "lead-assigned":
         return sendLeadAssignedEmail(recipient.email, payload as { leadLabel: string; link: string });
+      case "event":
+      case "lead-pool":
+        return sendLeadPoolEmail(recipient.email, payload as { title: string; message: string; link: string });
       case "deal-won-handoff":
         return sendDealWonHandoffEmail(
           recipient.email,
@@ -113,7 +118,7 @@ async function dispatch(
 }
 
 /** Attempts one delivery now; updates its own status/attempts/backoff on failure rather than throwing to the caller -- a notification failure must never fail the business action that triggered it. */
-async function attemptDelivery(
+export async function attemptDelivery(
   organizationId: string,
   delivery: {
     id: string;
@@ -182,6 +187,17 @@ async function notify(input: NotifyInput): Promise<void> {
       link: input.link,
     });
     if (!notification) return; // already notified for this entity+type
+
+    // B4.07: a member who registered a device and wants push for this type is pushed to it (best-effort, quiet hours respected).
+    await pushToMember({
+      organizationId: input.organizationId,
+      membershipId: input.membershipId,
+      notificationId: notification.id,
+      type: input.type,
+      title: input.title,
+      body: input.body,
+      link: input.link,
+    });
 
     const preference = await resolveEffectivePreference(
       input.organizationId,
@@ -270,6 +286,66 @@ export async function notifyDealWonHandoff(
     });
   } catch (err) {
     logger.error({ err, organizationId, membershipId }, "Failed to notify deal won handoff");
+  }
+}
+
+/**
+ * Tells someone about the shared lead pool (FIG-1031, B2.02): a request to
+ * Management, or the answer to the requester. Same best-effort contract as
+ * `notifyLeadAssigned`.
+ */
+export async function notifyLeadPool(
+  organizationId: string,
+  membershipId: string,
+  input: { requestId: string; leadId: string; title: string; body: string },
+): Promise<void> {
+  try {
+    const org = await getOrganizationBasics(organizationId);
+    const link = `${appBaseUrl()}/o/${org.slug}/leads/${input.leadId}`;
+    await notify({
+      organizationId,
+      membershipId,
+      type: "LEAD_POOL",
+      title: input.title,
+      body: input.body,
+      entityType: "LeadPoolRequest",
+      entityId: input.requestId,
+      link,
+      templateKey: "lead-pool",
+      emailPayload: { title: input.title, message: input.body, link },
+    });
+  } catch (err) {
+    logger.error({ err, organizationId, membershipId }, "Failed to notify lead pool");
+  }
+}
+
+/**
+ * A handoff event for Delivery or Management (FIG-1037, B2.08): awaiting an
+ * owner, taken, delivered. Uses the DEAL_WON_HANDOFF type, so the same
+ * preference governs it. Same best-effort contract as the other `notify*`.
+ */
+export async function notifyHandoffEvent(
+  organizationId: string,
+  membershipId: string,
+  input: { key: string; dealId: string; title: string; body: string },
+): Promise<void> {
+  try {
+    const org = await getOrganizationBasics(organizationId);
+    const link = `${appBaseUrl()}/o/${org.slug}/deals/${input.dealId}`;
+    await notify({
+      organizationId,
+      membershipId,
+      type: "DEAL_WON_HANDOFF",
+      title: input.title,
+      body: input.body,
+      entityType: "DealHandoffEvent",
+      entityId: input.key,
+      link,
+      templateKey: "event",
+      emailPayload: { title: input.title, message: input.body, link },
+    });
+  } catch (err) {
+    logger.error({ err, organizationId, membershipId }, "Failed to notify handoff event");
   }
 }
 
@@ -446,7 +522,7 @@ export async function setWebsiteAcknowledgementSetting(
  * keeps the bell consistent with the dashboard and Leads list, which count
  * exactly the leads you currently own.
  */
-async function visibleNotifications(
+export async function filterByPreferences(
   ctx: AuthContext,
   rows: Awaited<ReturnType<typeof listNotificationsForMembership>>,
 ) {
@@ -454,8 +530,9 @@ async function visibleNotifications(
     ctx.organizationId,
     ctx.membershipId,
   );
+  // TEAM_ACTIVITY rows (FIG-1600) are only created when the person's own team-activity choice has in-app on.
   const enabled = rows.filter(
-    (r) => preferences[r.type as NotificationTypeKey].inAppEnabled,
+    (r) => r.type === "TEAM_ACTIVITY" || preferences[r.type as NotificationTypeKey].inAppEnabled,
   );
 
   const leadIds = [
@@ -493,7 +570,7 @@ export async function listMyNotifications(
     ctx.membershipId,
     { ...filters, limit: FEED_SCAN_LIMIT },
   );
-  return (await visibleNotifications(ctx, rows)).slice(0, FEED_PAGE_SIZE);
+  return (await filterByPreferences(ctx, rows)).slice(0, FEED_PAGE_SIZE);
 }
 
 export async function getMyUnreadNotificationCount(ctx: AuthContext) {
@@ -502,7 +579,7 @@ export async function getMyUnreadNotificationCount(ctx: AuthContext) {
     ctx.membershipId,
     { unreadOnly: true, limit: FEED_SCAN_LIMIT },
   );
-  return (await visibleNotifications(ctx, rows)).length;
+  return (await filterByPreferences(ctx, rows)).length;
 }
 
 export async function markNotificationRead(ctx: AuthContext, notificationId: string) {
@@ -550,7 +627,7 @@ export async function retryDueDeliveries(
     // B1.11: a held email is re-checked against quiet hours and the cap at the moment it would
     // leave, so a morning flush of overnight emails cannot blow through the daily limit.
     if (delivery.notification) {
-      const plan = await planEmail(organizationId, delivery.notification.membershipId, delivery.notification.type);
+      const plan = await planEmail(organizationId, delivery.notification.membershipId, delivery.notification.type as NotificationTypeKey);
       if (plan.action === "defer") {
         await rescheduleDelivery(organizationId, delivery.id, { nextAttemptAt: plan.until });
         deferred++;

@@ -152,3 +152,9 @@ export async function confirmFigbloomEmail(proof: { uid: string; sub: string }):
   await platformClient().markEmailVerified(proof.sub);
   return true;
 }
+
+/** The person's Figbloom account id (Cognito `sub`), or null when their account is not linked to Figbloom. */
+export async function figbloomSubOf(userId: string): Promise<string | null> {
+  const row = await adminDb.user.findUnique({ where: { id: userId }, select: { identitySub: true } });
+  return row?.identitySub ?? null;
+}

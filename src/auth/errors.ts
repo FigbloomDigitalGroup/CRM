@@ -147,8 +147,59 @@ export class ValidationError extends Error {
 
 /** Maps to 429 (see handleRoute.ts) -- rate/abuse limiting (FIG-594). */
 export class RateLimitedError extends Error {
-  constructor(message = "Too many requests. Please try again later.") {
+  /** When the caller may try again, in whole seconds, if known (sign-in wait, P2-02). */
+  readonly retryAfterSeconds?: number;
+  constructor(message = "Too many requests. Please try again later.", retryAfterSeconds?: number) {
     super(message);
     this.name = "RateLimitedError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+/** What the UI needs to offer "Restore" on an archived record (B2.16). */
+export interface RestoreHint {
+  entityType: string;
+  entityId: string;
+  /** Whether the caller may restore it themselves. */
+  canRestore: boolean;
+}
+
+/**
+ * A write to a record that is archived (FIG-1045, B2.16). Maps to 409 with the
+ * code `ARCHIVED_READ_ONLY` and a restore hint. A subclass of `ValidationError`
+ * so older callers that catch validation failures still see it.
+ */
+export class ArchivedReadOnlyError extends ValidationError {
+  constructor(
+    message: string,
+    readonly restore: RestoreHint,
+  ) {
+    super(message);
+    this.name = "ArchivedReadOnlyError";
+  }
+}
+
+/** The states in which the platform has taken an organisation out of normal use (B6.05). */
+export type OrganizationLockState = "SUSPENDED" | "OFFBOARDING" | "OFFBOARDED";
+
+/**
+ * Someone with a valid membership asked for an organisation that the platform
+ * has suspended, is offboarding, or has offboarded (B6.05). Maps to 403 with
+ * the `organization` block the suspended screen (OS1) reads. Nothing is served
+ * and nothing runs for the organisation until it is reactivated.
+ */
+export class OrganizationUnavailableError extends Error {
+  constructor(
+    readonly state: OrganizationLockState,
+    readonly organizationName: string,
+  ) {
+    super(
+      state === "SUSPENDED"
+        ? `${organizationName} has been suspended. Contact your organisation's Management or Figbloom Support.`
+        : state === "OFFBOARDING"
+          ? `${organizationName} is being offboarded and can no longer be used.`
+          : `${organizationName} has been offboarded and its data deleted.`,
+    );
+    this.name = "OrganizationUnavailableError";
   }
 }

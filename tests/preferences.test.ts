@@ -82,7 +82,7 @@ describe("reading and following the organisation's look", () => {
     const view = await prefs.getMyPreferences(sales);
     expect(view.appearance.theme).toBeNull();
     expect(view.appearance.effective).toMatchObject({ source: "organisation", theme: "OCEAN", pageColour: "MINT", locked: false });
-    expect(view.appearance.effective.colours.sidebar).toBe("#123A5C");
+    expect(view.appearance.effective.colours.sidebar).toBe("#14365C");
     expect(view.appearance.organisationDefault).toEqual({ theme: "OCEAN", pageColour: "MINT" });
   });
 
@@ -100,14 +100,14 @@ describe("reading and following the organisation's look", () => {
     await updateOrganizationLook(mgmt, { defaultTheme: "OCEAN" });
     const view = await prefs.updateMyPreferences(sales, { theme: "ROSEWOOD", pageColour: "BLUSH" });
     expect(view.appearance.effective).toMatchObject({ source: "own", theme: "ROSEWOOD", pageColour: "BLUSH" });
-    expect(view.appearance.effective.colours.page.hex).toBe("#FBEEF0");
+    expect(view.appearance.effective.colours.page.hex).toBe("#FAF1F1");
     expect(view.ignored).toEqual([]);
   });
 
   it("returns the same shape for every role", async () => {
     const org = await createTestOrganization("PrefShape");
     const shapes: string[] = [];
-    for (const role of ["MANAGEMENT", "SALES", "DELIVERY", "FINANCE", "RESTRICTED_TECHNICAL", "CUSTOMER_SUPPORT"]) {
+    for (const role of ["MANAGEMENT", "SALES", "DELIVERY", "FINANCE", "RESTRICTED_TECHNICAL"]) {
       const ctx = await createTestContext(org.id, role, `shape.${role.toLowerCase()}`);
       current.ctx = ctx;
       const res = await prefsRoute.GET(new Request("http://x"), params);
@@ -308,19 +308,19 @@ describe("reset and undo", () => {
     });
   }
 
-  it("goes back to Forest on White exactly, keeping start page and date/time choices", async () => {
+  it("goes back to Sky on White exactly, keeping start page and date/time choices", async () => {
     const { sales, mgmt, org } = await setup();
     await updateOrganizationLook(mgmt, { defaultTheme: "OCEAN" });
     await customised(sales);
     const { preferences, undo } = await prefs.resetMyAppearance(sales);
     expect(preferences.appearance).toMatchObject({
-      theme: "FOREST",
+      theme: "SKY",
       pageColour: "WHITE",
       toggle: { light: "WHITE", dark: "DARK" },
       density: "COMFORTABLE",
       ownColours: null,
     });
-    expect(preferences.appearance.effective.colours).toMatchObject({ sidebar: "#14342B", accent: "#1F7A4D", page: { hex: "#FFFFFF" } });
+    expect(preferences.appearance.effective.colours).toMatchObject({ sidebar: "#1C4E6E", accent: "#2A7BB0", page: { hex: "#FAF9F7" } });
     expect(preferences.startPage.key).toBe("leads");
     expect(preferences.regional.hourFormat).toBe("H24");
     expect(undo.expiresInSeconds).toBe(600);
@@ -389,7 +389,7 @@ describe("reset and undo", () => {
     const reset = await resetRoute.POST(new Request("http://x", { method: "POST" }), params);
     expect(reset.status).toBe(200);
     const body = await reset.json();
-    expect(body.preferences.appearance.theme).toBe("FOREST");
+    expect(body.preferences.appearance.theme).toBe("SKY");
     const undo = await undoRoute.POST(new Request("http://x", { method: "POST", body: JSON.stringify({ token: body.undo.token }) }), params);
     expect(undo.status).toBe(200);
     expect((await undo.json()).appearance.theme).toBe("SAND");

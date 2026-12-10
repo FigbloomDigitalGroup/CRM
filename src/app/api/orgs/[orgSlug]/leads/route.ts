@@ -1,3 +1,6 @@
+import { findOrAddServiceForLead } from "@/services/referenceAdminService";
+import { customFieldFilters } from "@/app/api/_lib/pageQuery";
+import { buildCustomFieldWhere } from "@/services/customFieldService";
 import { handleRoute } from "@/app/api/_lib/handleRoute";
 import { pageQueryShape, toPageRequest } from "@/app/api/_lib/pageQuery";
 import { parseJsonBody, parseQueryParams } from "@/app/api/_lib/validation";
@@ -13,7 +16,8 @@ import { respond } from "@/api/respond";
 import { resolveRequestContext } from "@/auth/requestContext";
 import { withIdempotency } from "@/lib/idempotency";
 import { parseSort } from "@/lib/listQuery";
-import { createLead, listLeadsPage } from "@/services/leadService";
+import { lastUpdatesForLeads, listLeadsPage } from "@/services/leadService";
+import { createLeadFromForm } from "@/services/leadIntakeService";
 
 // Reference implementation of the API conventions (FIG-1014, B0.06): schemas
 // in `src/api/dto/leads.ts`, standard list query, checked response, standard
@@ -27,6 +31,7 @@ export async function GET(
     const { orgSlug } = await params;
     const ctx = await resolveRequestContext(orgSlug);
     const { searchParams } = new URL(request.url);
+    const customFieldClauses = await buildCustomFieldWhere(ctx.organizationId, "LEAD", customFieldFilters(searchParams));
     const query = parseQueryParams(
       searchParams,
       ListLeadsQuerySchema.extend(pageQueryShape),
@@ -40,13 +45,21 @@ export async function GET(
         leadSourceId: query.leadSourceId,
         temperature: query.temperature,
         includeArchived: query.includeArchived === "true",
+        archivedOnly: query.archivedOnly === "true",
+        customFieldClauses,
+        tagIds: query.tagId ? query.tagId.split(",").filter(Boolean) : undefined,
         sort: parseSort(query.sort, LEAD_SORTS),
       },
       toPageRequest(query),
     );
+    // "Last updated by": one lookup for the whole page, only for people who may read the audit trail.
+    const lastUpdates = await lastUpdatesForLeads(ctx, page.items.map((lead) => lead.id));
     return respond(ListLeadsResponseSchema, {
       ...page,
-      items: page.items.map((lead) => toLeadDto(ctx, lead)),
+      items: page.items.map((lead) => {
+        const last = lastUpdates.get(lead.id);
+        return { ...toLeadDto(ctx, lead), ...(last ? { lastUpdate: { at: last.at, byMembershipId: last.byMembershipId } } : {}) };
+      }),
     });
   });
 }
@@ -58,9 +71,10 @@ export async function POST(
   return handleRoute(async () => {
     const { orgSlug } = await params;
     const ctx = await resolveRequestContext(orgSlug);
-    const body = await parseJsonBody(request, CreateLeadBodySchema);
+    const { serviceInterestName, ...parsed } = await parseJsonBody(request, CreateLeadBodySchema);
+    const body = serviceInterestName?.trim() && !parsed.serviceInterestId ? { ...parsed, serviceInterestId: await findOrAddServiceForLead(ctx, serviceInterestName) } : parsed;
     return withIdempotency(ctx, request, body, async () =>
-      respond(CreateLeadResponseSchema, await createLead(ctx, body)),
+      respond(CreateLeadResponseSchema, await createLeadFromForm(ctx, body)),
     );
   });
 }

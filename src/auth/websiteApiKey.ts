@@ -79,8 +79,10 @@ export async function resolveWebsitePublicContext(
 
   if (
     !organization ||
-    // a suspended organisation keeps collecting (Mike, 2026-11-19): only an inactive (offboarded) one stops
+    // a suspended organisation keeps collecting (Mike, 2026-11-19); one that is inactive, being offboarded or offboarded (B6.05) stops
     organization.status === "INACTIVE" ||
+    organization.status === "OFFBOARDING" ||
+    organization.status === "OFFBOARDED" ||
     !organization.websiteApiKey ||
     organization.websiteApiKey.revokedAt
   ) {
@@ -88,11 +90,18 @@ export async function resolveWebsitePublicContext(
   }
 
   const providedHash = Buffer.from(hashWebsiteApiKey(providedKey));
-  const storedHash = Buffer.from(organization.websiteApiKey.keyHash);
-  if (
-    providedHash.length !== storedHash.length ||
-    !timingSafeEqual(providedHash, storedHash)
-  ) {
+  const matches = (stored: string) => {
+    const storedBuffer = Buffer.from(stored);
+    return providedHash.length === storedBuffer.length && timingSafeEqual(providedHash, storedBuffer);
+  };
+  // B4.01: after a rotation the previous key still works until its grace window ends, so the live website form never breaks mid-change.
+  const record = organization.websiteApiKey;
+  const previousStillValid =
+    record.previousKeyHash !== null &&
+    record.previousKeyExpiresAt !== null &&
+    record.previousKeyExpiresAt.getTime() > Date.now() &&
+    matches(record.previousKeyHash);
+  if (!matches(record.keyHash) && !previousStillValid) {
     throw invalid();
   }
 
