@@ -32,7 +32,6 @@
 .fb-app .fb-ct-back{ align-self: flex-start; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; font-size: 13px; text-decoration: none; }
 .fb-app .fb-ct-back:hover{ color: var(--text); text-decoration: none; }
 .fb-app .fb-ct-top{ display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-.fb-app .fb-ct-avatar{ flex: none; width: 64px; height: 64px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-text); font-weight: 600; font-size: 20px; display: flex; align-items: center; justify-content: center; }
 .fb-app .fb-ct-top__who{ flex: 1; min-width: 200px; }
 .fb-app .fb-ct-top__line{ font-size: 13px; color: var(--text-2); margin-top: 4px; }
 .fb-app .fb-ct-reachrow{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }

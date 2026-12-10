@@ -14,6 +14,12 @@ To change the API on purpose:
 A change that removes or renames a path, field or enum value, narrows what a role may do, or makes an optional field required is **breaking** and
 needs a new major version (`API_VERSION` in `src/api/openapi.ts`). Additions are minor. Wording-only and documentation changes are patches.
 
+## 1.1.0, addendum — profile photos beside other people (8 Dec 2026, FIG-1588)
+
+Additive, non-breaking. Other people's profile photos now come with the person wherever they appear. Each field is a short-lived signed link (300 seconds, same helper as the member lists) or `null` when the person has no photo (show initials). New fields: `actorAvatarUrl` on notification items (`GET /notifications`); `authorAvatarUrl` on comments (`GET`/`POST`/`PATCH` comments), on chat messages and on activity and timeline entries (`GET /activities`); `avatarUrl` on chat channel members (`GET /chat/channels/{id}/members`) and on `GET /chat/people`. Comments are described in the contract (optional nullable `authorAvatarUrl`); the other responses are derived shapes and carry the field at run time. Erased chat messages carry `null`. No other field changed and no masking rule moved.
+
+contract-hash: 5d7c8ffc5d5207f0e50c45b88a90417aca18bc3c97e3195d8997a4263c085fa9
+
 ## 1.1.0, addendum — connected social accounts (3 Dec 2026)
 
 Four new operations under `/orgs/{orgSlug}/social/*` for the Social pages (`docs/SOCIAL_ACCOUNTS.md`): `GET overview` (the three networks, each connected or not, and what a connected account reports; `social.view`), `POST connections/start` (returns the network's sign-in address for INSTAGRAM, FACEBOOK or TIKTOK), `DELETE connections/{connectionId}` (disconnect) and `POST publish` (post now), all three needing `social.publish`. The shared OAuth callback also finishes social sign-ins. Additive; nothing existing changed.

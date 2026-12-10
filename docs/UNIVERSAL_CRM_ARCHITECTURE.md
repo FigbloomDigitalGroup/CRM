@@ -1006,7 +1006,7 @@ Self-service organisation creation (a product gap) is **not** proposed until S-1
 | C-7 | Custom roles and role editor exposed | `DECISIONS 7.1` V2 hidden in the MVP | release the editor beyond V2 (D-7) |
 | C-8 | Customer-facing signup and org creation | `DECISIONS 4 #8` self-signup and billing deferred (FIG-436) | not proposed before S-1 to S-4 and D-5 |
 | C-9 | Workflow builder, SEND steps | rule 9, `DECISIONS 4 #15`, accepted finding 10.4 | any builder stays assign, remind, draft (D-15) |
-| C-10 | Real-data migration | `DECISIONS 6.2` Path A "fresh org, no data" | D-1; update when real data exists |
+| C-10 | Real-data migration | `DECISIONS 6.2` Path A "fresh org, no data" | D-1 answered 8 Dec 2026 (`DECISIONS 11.10.1`): the Neon MVP may hold real data; plan for it |
 | C-11 | Invoice from accepted quote | `docs/PAYMENTS.md` open decision | D-9 |
 | C-12 | New modules that need Michael | `DECISIONS 6.14`: Michael's own sign-offs still open | every gate in 18.6 names Michael; all prior sign-offs were Given on Michael's behalf |
 | C-13 | Production hosting | `DECISIONS 11.x` undecided; Hobby plan non-commercial; `5.2` no vendor-specific services | resolve before real data (`docs/REAL_DATA_READINESS.md`) |

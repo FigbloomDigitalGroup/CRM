@@ -4,15 +4,16 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "../../components/toast";
 import { describeError } from "../../errors";
 import { newIdempotencyKey } from "../../data/client";
-import { initialsOf } from "../../components/basics";
 import { useFormatters } from "../leads/data";
 import { useDeferred, useExtras, useRecordRead } from "./hooks";
 import { Unavailable } from "./Unavailable";
 import type { ExtrasKind } from "./RecordExtras";
+import { Avatar } from "@/ui/components/basics";
 
 interface CommentRow {
   id: string;
   authorName: string | null;
+  authorAvatarUrl?: string | null;
   body: string | null;
   deleted: boolean;
   edited: boolean;
@@ -138,7 +139,7 @@ export function CommentsSection({ kind, id, archived }: { kind: ExtrasKind; id: 
               const author = c.authorName ?? "Team member";
               return (
                 <div key={c.id} className="fb-xcomment">
-                  <span className="fb-xcomment__av" aria-hidden="true">{initialsOf(author)}</span>
+                  <Avatar name={author} src={c.authorAvatarUrl} size={30} />
                   <div className="fb-xcomment__main">
                     <div className="fb-xcomment__by">
                       <strong>{author}</strong> <span className="fb-xmuted">· {fmt.when(c.createdAt)}{c.edited && !c.deleted ? " · edited" : ""}</span>

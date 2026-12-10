@@ -48,6 +48,13 @@ describe("global keyboard shortcuts (X3, FIG-1172)", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("works with Caps Lock on (capital G and L)", () => {
+    mount(["leads.view.own"]);
+    fireEvent.keyDown(window, { key: "G" });
+    fireEvent.keyDown(window, { key: "L" });
+    expect(push).toHaveBeenCalledWith("/o/figbloom/leads");
+  });
+
   it("G then D is refused for a role without deals access", () => {
     mount(["leads.view.own"]);
     fireEvent.keyDown(window, { key: "g" });

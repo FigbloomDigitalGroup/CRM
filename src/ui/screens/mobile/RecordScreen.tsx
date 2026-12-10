@@ -8,9 +8,10 @@ import { useRefData } from "../deals/data";
 import { dealTitle, dealValue, isMasked, kes, type DealDetail } from "../deals/model";
 import { contactOf, leadName, useReference, type LeadDetail } from "../leads/data";
 import { Icon } from "../leads/icons";
-import { ago, dueLabel, initialsOf } from "./data";
+import { ago, dueLabel } from "./data";
 import { useMobile } from "./MobileFrame";
 import { PhotoAttach } from "./capture/PhotoAttach";
+import { Avatar } from "@/ui/components/basics";
 
 export type RecordType = "lead" | "contact" | "company" | "deal";
 
@@ -134,9 +135,7 @@ export function RecordScreen({ type, id }: { type: RecordType; id: string }) {
   return (
     <div className="fb-m-page" data-screen-label="Mobile · Record">
       <div className="fb-m-rec-head">
-        <span className="fb-m-avatar fb-m-avatar--big" aria-hidden="true">
-          {initialsOf(shown.name)}
-        </span>
+        <Avatar name={shown.name} size={72} />
         <h1>{shown.name}</h1>
         {shown.sub ? <div className="fb-m-muted">{shown.sub}</div> : null}
         {shown.badge ? <span className="fb-m-pill">{shown.badge}</span> : null}

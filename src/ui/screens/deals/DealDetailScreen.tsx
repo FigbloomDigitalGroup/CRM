@@ -14,11 +14,12 @@ import { explainRollback } from "../../data/hooks";
 import { AddProposalDialog, AddTaskDrawer, LogActivityDrawer } from "./DealDrawers";
 import { useMemberName, useRefData, useRefreshDeals } from "./data";
 import { useSalesDraftInvoices } from "../commercial/api";
-import { ago, dateLong, dateShort, initials, kes, stageTone, when, type DealDetail, type HandoffView, type Stage } from "./model";
+import { ago, dateLong, dateShort, kes, stageTone, when, type DealDetail, type HandoffView, type Stage } from "./model";
 import { useDealMover } from "./useDealMover";
 import { NewInvoiceDialog } from "../invoices/NewInvoiceDialog";
 import { RecordExtras } from "../extras/RecordExtras";
 import { LoaderBlock } from "../../components/loader";
+import { Avatar } from "@/ui/components/basics";
 
 /**
  * F2.05 / P2: one deal. The stage stepper (every move goes through the same checks as the board), the summary, the proposals, the timeline,
@@ -546,7 +547,7 @@ export function DealDetailScreen({ dealId }: { dealId: string }) {
             <section className="fb-dcardbox" aria-labelledby="fb-deal-contact">
               <h2 id="fb-deal-contact" className="fb-dmonohead">Primary contact</h2>
               <div className="fb-dcontact">
-                <span className="fb-dcontact__avatar" aria-hidden="true">{initials(`${d.primaryContact.firstName} ${d.primaryContact.lastName ?? ""}`)}</span>
+                <Avatar name={`${d.primaryContact.firstName} ${d.primaryContact.lastName ?? ""}`.trim()} size={40} />
                 <div>
                   {can("contacts.view") ? (
                     <Link href={`/o/${orgSlug}/contacts/${d.primaryContact.id}`} className="fb-dcontact__name">

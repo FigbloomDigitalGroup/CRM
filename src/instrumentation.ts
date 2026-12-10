@@ -35,6 +35,10 @@ export async function register() {
     const { enforceAntivirusInProduction } = await import("./storage/antivirusGuard");
     enforceAntivirusInProduction();
 
+    // P2-04: a production deployment must keep files in a real bucket, not the server's scratch disk.
+    const { enforceDurableStorageInProduction } = await import("./storage/durableStorageGuard");
+    enforceDurableStorageInProduction();
+
     // The app must connect as the least-privilege application role, never fall back to the owner login.
     const { enforceAppDatabaseUrl } = await import("./db/appRoleGuard");
     enforceAppDatabaseUrl();

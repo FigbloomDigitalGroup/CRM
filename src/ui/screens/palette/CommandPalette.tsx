@@ -169,7 +169,7 @@ export function CommandPalette({ open, onClose, orgSlug, permissionKeys, onNavig
         <div className="fb-pal__foot" aria-hidden="true">
           <span>↑↓ move</span>
           <span>Enter open</span>
-          <span>G then L · go to leads</span>
+          <span>On a page (not here): G then L · go to leads</span>
           <span>N · new lead</span>
         </div>
       </div>

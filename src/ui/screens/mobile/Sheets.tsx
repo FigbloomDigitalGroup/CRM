@@ -12,6 +12,7 @@ import { useApi, useApiQuery } from "../../data/hooks";
 import { newIdempotencyKey } from "../../data/client";
 import { connectivity } from "../../data/connectivity";
 import { useMember } from "../../data/member";
+import { useMemberPhotos } from "../../data/memberPhotos";
 import { useContactSupport } from "../../data/supportContext";
 import { describeError } from "../../errors";
 import type { IdentityInfo } from "../../shell/TopBar";
@@ -24,6 +25,7 @@ import { PushToggle } from "./PushToggle";
 import { ScanCard, ScannedBanner, type Scanned } from "./capture/ScanCard";
 import { dismissInstall, installDismissed, installState, isIos, isStandalone } from "./pwa";
 import type { QueueItem } from "./queue";
+import { Avatar } from "@/ui/components/basics";
 
 export type LogMode = "CALL" | "WHATSAPP" | "NOTE";
 
@@ -581,7 +583,8 @@ export function IdentitySheet({ identity, onClose }: { identity: IdentityInfo; o
 }
 
 export function MoreSheet({ identity, onClose, onQueue }: { identity: IdentityInfo; onClose: () => void; onQueue: () => void }) {
-  const { orgSlug, userName, roleName, can, canAny } = useMember();
+  const { orgSlug, membershipId, userName, roleName, can, canAny } = useMember();
+  const photos = useMemberPhotos();
   const api = useApi();
   const router = useRouter();
   const appearance = useAppearanceOptional();
@@ -610,9 +613,7 @@ export function MoreSheet({ identity, onClose, onQueue }: { identity: IdentityIn
   return (
     <Sheet label="Account and more" onClose={onClose}>
       <div className="fb-m-who">
-        <span className="fb-m-avatar" aria-hidden="true">
-          {(userName.replace(/^Dev\s+/, "")[0] ?? "?").toUpperCase()}
-        </span>
+        <Avatar name={userName} src={photos.forId(membershipId)} size={46} />
         <div>
           <strong>{userName}</strong>
           <span>

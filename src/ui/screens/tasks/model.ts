@@ -225,7 +225,3 @@ export function readOnlyReason(task: { assigneeName: string | null }): string {
   return `This is ${who} task. You can read it; only they, whoever created it, or Management can change it.`;
 }
 
-export const initials = (name: string) => {
-  const words = name.replace(/^Dev /, "").trim().split(/\s+/);
-  return ((words[0]?.[0] ?? "") + (words.length > 1 ? (words[words.length - 1]![0] ?? "") : (words[0]?.[1] ?? ""))).toUpperCase();
-};

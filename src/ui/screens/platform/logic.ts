@@ -121,10 +121,6 @@ export function nameFromEmail(email: string): string {
   return email.split("@")[0]!.split(/[._-]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") || email;
 }
 
-export function initials(name: string): string {
-  return name.replace("Dev ", "").split(" ").map((w) => w[0] ?? "").join("").slice(0, 2);
-}
-
 /* Data requests and the approval rule ------------------------------------------------------------------------------------------ */
 
 export const isPending = (r: PlatformRequest) => ["Received", "In review", "Approved"].includes(r.status);

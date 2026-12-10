@@ -110,7 +110,7 @@ Decision context: Given wants to start with nothing paid. This is fine for a **t
 |---|---|---|
 | Hosting | Vercel Hobby | One user per team. Terms limit Hobby to personal, non-commercial use; a business CRM running real work is a commercial use. A test with fake data is a gray area: Given decides. |
 | Database | Neon Free plan | Small storage, compute that sleeps when idle (first request after idle is slow), short point-in-time window. Use a separate database for previews. |
-| Files | Cloudflare R2 or AWS S3 free tier | S3-compatible, so `STORAGE_DRIVER=s3` works. Both ask for a payment card at sign-up even when usage stays in the free allowance. Check bucket CORS and versioning. |
+| Files | AWS S3 (decided 9 Dec 2026) | `STORAGE_DRIVER=s3` with `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. Setup steps, CORS and IAM policy are in `docs/STORAGE.md` and `ops/storage/`. |
 | Email | Resend Free plan, or Gmail SMTP | Resend without your own verified domain only delivers to the account owner's own address. To email other people, either verify a domain (the one cost: a domain, roughly a yearly fee) or set `SMTP_HOST=smtp.gmail.com` with a Google app password (free, daily send cap; the sender is the Gmail address). SMTP wins over Resend when `SMTP_HOST` is set. |
 | Address | `<project>.vercel.app` | Set `APP_BASE_URL` to it. Google/Microsoft OAuth redirect addresses can use it. |
 | Errors | Sentry free plan | Optional. |

@@ -126,10 +126,11 @@ export function ToolsOverlays() {
         if (href) router.push(href);
         return;
       }
-      if (e.key === "g") {
+      const key = e.key.toLowerCase(); // Caps Lock or Shift must not break the shortcuts
+      if (key === "g") {
         g = true;
         timer = setTimeout(() => (g = false), 1500);
-      } else if (e.key === "n" && keys.includes("leads.create")) router.push(`/o/${orgSlug}/leads?new=1`);
+      } else if (key === "n" && keys.includes("leads.create")) router.push(`/o/${orgSlug}/leads?new=1`);
       else if (e.key === "?") store.set("help");
     };
     window.addEventListener("keydown", onKey);

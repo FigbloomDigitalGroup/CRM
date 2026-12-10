@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { LocalDriver } from "./localDriver";
 import { S3Driver } from "./s3Driver";
+import { resolveS3Config } from "./s3Config";
 import type { StorageDriver } from "./types";
 
 /**
@@ -12,9 +13,13 @@ import type { StorageDriver } from "./types";
  *   STORAGE_SIGNING_SECRET    Signs local links. Required in production;
  *                             outside production it falls back to
  *                             DEV_SESSION_SECRET so development needs no setup.
- *   S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY,
- *   S3_FORCE_PATH_STYLE       S3-compatible driver. Keys come from a secret
- *                             manager, never from a committed file.
+ *   S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
+ *                             Required for `s3` (Amazon S3). Keys come from a
+ *                             secret manager, never from a committed file.
+ *   S3_ENDPOINT               Optional. Unset means https://s3.<S3_REGION>.amazonaws.com;
+ *                             set it for MinIO or another S3-compatible store.
+ *   S3_FORCE_PATH_STYLE       Optional. Default false on Amazon S3 (virtual-hosted),
+ *                             true with a custom endpoint. Explicit value wins.
  *   S3_PUBLIC_ENDPOINT        Optional. Origin browsers use to reach the store;
  *                             only the signed upload/download links are built
  *                             against it. Server-side calls use S3_ENDPOINT.
@@ -26,31 +31,9 @@ export function resolveStorageDriver(env: NodeJS.ProcessEnv = process.env): Stor
   const chosen = env.STORAGE_DRIVER ?? (production ? undefined : "local");
 
   if (chosen === "s3") {
-    const need = (name: string) => {
-      const value = env[name];
-      if (!value) throw new Error(`${name} is required when STORAGE_DRIVER=s3.`);
-      return value;
-    };
-    let publicEndpoint: string | undefined;
-    if (env.S3_PUBLIC_ENDPOINT) {
-      try {
-        const parsed = new URL(env.S3_PUBLIC_ENDPOINT);
-        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("protocol");
-        publicEndpoint = parsed.origin;
-      } catch {
-        // Never echo the value: it could carry credentials.
-        throw new Error("S3_PUBLIC_ENDPOINT must be an http(s) URL.");
-      }
-    }
-    return new S3Driver({
-      endpoint: need("S3_ENDPOINT"),
-      publicEndpoint,
-      region: need("S3_REGION"),
-      bucket: need("S3_BUCKET"),
-      accessKeyId: need("S3_ACCESS_KEY_ID"),
-      secretAccessKey: need("S3_SECRET_ACCESS_KEY"),
-      forcePathStyle: env.S3_FORCE_PATH_STYLE !== "false",
-    });
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose: the driver does not take this flag
+    const { usesAwsDefaultEndpoint: _aws, ...config } = resolveS3Config(env);
+    return new S3Driver(config);
   }
   if (chosen === "local") {
     const secret = env.STORAGE_SIGNING_SECRET ?? (production ? undefined : env.DEV_SESSION_SECRET);

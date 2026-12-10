@@ -8,7 +8,7 @@ import {
 import { presignUrl, signRequestHeaders, uriEncode, type Credentials } from "./sigv4";
 
 export interface S3DriverOptions {
-  /** Endpoint origin, for example `https://s3.eu-west-1.amazonaws.com` or a MinIO/R2 URL. */
+  /** Endpoint origin, for example `https://s3.eu-west-1.amazonaws.com` or a MinIO URL. */
   endpoint: string;
   /**
    * Optional origin that browsers can reach, used only for the signed links
@@ -20,7 +20,7 @@ export interface S3DriverOptions {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
-  /** Path-style (`endpoint/bucket/key`) is the default; virtual-hosted style puts the bucket in the host. */
+  /** Path-style (`endpoint/bucket/key`) when true or unset; false is virtual-hosted style (bucket in the host, as on Amazon S3). */
   forcePathStyle?: boolean;
   now?: () => Date;
   fetchImpl?: typeof fetch;

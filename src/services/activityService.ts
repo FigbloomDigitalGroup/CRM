@@ -21,6 +21,7 @@ import { buildPage, resolvePaging, type PageRequest } from "../lib/pagination";
 import { TASK_TYPES, type TaskTypeValue } from "../repositories/tasks";
 import { applyLeadFollowUp } from "./taskLinkService";
 import { resolveAssignee } from "./taskService";
+import { avatarUrlsFor } from "./profileService";
 
 /**
  * "Log a call, then say what happens next" (P2-23). A logged activity is history and never makes an open task by itself; the next step
@@ -112,6 +113,12 @@ export function listActivitiesForDeal(ctx: AuthContext, dealId: string) {
   return listActivitiesFor(ctx, { dealId });
 }
 
+/** Adds `authorAvatarUrl` (a short-lived signed link, or null) to activity rows. */
+async function withAuthorAvatars<T extends { authorMembershipId: string }>(organizationId: string, rows: T[]) {
+  const avatars = await avatarUrlsFor(organizationId, rows.map((r) => r.authorMembershipId));
+  return rows.map((r) => ({ ...r, authorAvatarUrl: avatars.get(r.authorMembershipId) ?? null }));
+}
+
 /** One page of a lead's or deal's activity log, oldest first, plus the total (FIG-789). */
 export async function listActivitiesPage(
   ctx: AuthContext,
@@ -122,7 +129,7 @@ export async function listActivitiesPage(
   requirePermission(ctx, "activities.view");
   const paging = resolvePaging(request);
   const { items, total } = await listActivitiesWithCount(ctx.organizationId, { ...ids, take: paging.take, skip: paging.skip });
-  return buildPage(items, total, paging);
+  return buildPage(await withAuthorAvatars(ctx.organizationId, items), total, paging);
 }
 
 /**
@@ -200,5 +207,5 @@ export async function listTimelineActivitiesPage(
     }),
     countActivitiesForTimelineRecord(ctx.organizationId, filter),
   ]);
-  return buildPage(items, total, paging);
+  return buildPage(await withAuthorAvatars(ctx.organizationId, items), total, paging);
 }

@@ -122,7 +122,6 @@
 .fb-tk-linkchip:hover { color: var(--text); border-color: var(--border-strong); }
 .fb-tk-who { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
 .fb-tk-who__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fb-tk-avatar { flex: none; width: 24px; height: 24px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-text); font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .fb-tk-due { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 500; color: var(--text-2); }
 .fb-tk-due[data-state="overdue"] { color: var(--red); }
 .fb-tk-due[data-state="today"] { color: var(--orange-text); }

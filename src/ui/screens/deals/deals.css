@@ -85,7 +85,6 @@
 .fb-dcard__value[data-masked="true"] { font-size: 12.5px; font-weight: 600; color: var(--text-3); letter-spacing: 0; }
 .fb-dcard__cur { font-size: 11.5px; font-weight: 500; color: var(--text-2); margin-right: 4px; }
 .fb-dcard__foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-2); }
-.fb-dcard__avatar { width: 24px; height: 24px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-text); font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; }
 .fb-dcard__owner { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .fb-dflags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
@@ -247,7 +246,6 @@
 .fb-dhand__scope { margin: 12px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
 .fb-dhand__scope + .fb-dtool { margin-top: 12px; }
 .fb-dcontact { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
-.fb-dcontact__avatar { width: 40px; height: 40px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-text); font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none; padding: 0; }
 .fb-dcontact__name { font-weight: 600; color: var(--text); font-size: 13px; text-decoration: none; }
 .fb-dcontact__job { font-size: 12px; color: var(--text-3); }
 .fb-dcontact__phone { font-size: 13px; margin-top: 10px; color: var(--text-2); }
@@ -291,7 +289,6 @@
 .fb-dhandview__add { margin-top: 6px; }
 .fb-dteam { display: flex; gap: 8px; flex-wrap: wrap; }
 .fb-dteam__chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; background: var(--surface-2); font-size: 12.5px; font-weight: 500; }
-.fb-dteam__ini { width: 24px; height: 24px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-text); font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .fb-dhandtask { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
 .fb-dhandview__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 

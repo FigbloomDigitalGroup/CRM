@@ -56,6 +56,8 @@ describe("comments, mentions and following (FIG-1044, B2.15)", () => {
     const thread = await listComments(salesA, "lead", lead.id);
     expect(thread.comments.map((x) => x.body)).toEqual(["First note", "Seen."]);
     expect(thread.comments[0]!.canEdit).toBe(true);
+    // A person with no profile photo comes back with a null link, never a missing field (FIG-1588).
+    expect(thread.comments.every((x) => x.authorAvatarUrl === null)).toBe(true);
     expect(thread.comments[1]!.canEdit).toBe(false);
     await expect(listComments(salesB, "lead", lead.id)).rejects.toBeInstanceOf(NotFoundError);
     await expect(addComment(salesB, "lead", lead.id, { body: "hi" })).rejects.toBeInstanceOf(NotFoundError);

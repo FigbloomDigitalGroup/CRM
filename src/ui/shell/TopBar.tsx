@@ -9,6 +9,7 @@ import { Avatar, Banner } from "../components/basics";
 import { Menu, Popover, type MenuItem } from "../components/overlays";
 import { useToast } from "../components/toast";
 import { useApi } from "../data/hooks";
+import { useMyAvatarUrl } from "../data/myAvatar";
 import { useContactSupport } from "../data/supportContext";
 import { useAppearanceOptional } from "../theme/ThemeProvider";
 import type { QuickCreateItem } from "./navModel";
@@ -210,6 +211,7 @@ export function UserMenu({ identity }: { identity: IdentityInfo }) {
   const appearance = useAppearanceOptional();
   const support = useContactSupport();
   const [busy, setBusy] = useState(false);
+  const photo = useMyAvatarUrl(identity.avatarUrl);
 
   async function signOut() {
     setBusy(true);
@@ -233,7 +235,7 @@ export function UserMenu({ identity }: { identity: IdentityInfo }) {
       trigger={
         <>
           <span className="fb-userchip__dot" aria-hidden="true">
-            {identity.name.trim().charAt(0).toUpperCase() || "?"}
+            {photo ? <Avatar name={identity.name} src={photo} size={28} /> : identity.name.trim().charAt(0).toUpperCase() || "?"}
           </span>
           <span className="fb-userchip__text">
             <span className="fb-userchip__name">{identity.name}</span>
@@ -248,7 +250,7 @@ export function UserMenu({ identity }: { identity: IdentityInfo }) {
         <div>
           <div className="fb-usermenu__head">
             <div className="fb-usermenu__name">
-              <Avatar name={identity.name} src={identity.avatarUrl} size={28} /> {identity.name}
+              <Avatar name={identity.name} src={photo} size={28} /> {identity.name}
             </div>
             {identity.email ? <div className="fb-usermenu__email">{identity.email}</div> : null}
             <span className="fb-usermenu__role">{identity.roleName}</span>

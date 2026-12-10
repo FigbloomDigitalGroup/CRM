@@ -101,6 +101,16 @@ export async function avatarViewsFor(
   return out;
 }
 
+/** Signed picture links (or null) by membership id, for responses that only need the link next to a person's name. */
+export async function avatarUrlsFor(
+  organizationId: string,
+  membershipIds: readonly (string | null | undefined)[],
+): Promise<Map<string, string | null>> {
+  const ids = [...new Set(membershipIds.filter((id): id is string => Boolean(id)))];
+  const views = await avatarViewsFor(organizationId, ids.map((membershipId) => ({ membershipId, name: "" })));
+  return new Map(ids.map((id) => [id, views.get(id)?.url ?? null]));
+}
+
 /** Adds `avatarUrl` and `initials` to rows that carry a membership id and a display name. */
 export async function withAvatars<T extends { membershipId: string }>(
   organizationId: string,

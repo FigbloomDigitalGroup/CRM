@@ -25,6 +25,7 @@ import { getDeal } from "./dealService";
 import { getLead } from "./leadService";
 import { notifyEvent } from "./notificationService";
 import { getTask } from "./taskService";
+import { avatarUrlsFor } from "./profileService";
 
 /**
  * Comments, @mentions and following on records (FIG-1044, B2.15).
@@ -161,13 +162,14 @@ async function authorNames(organizationId: string, ids: (string | null)[]) {
   return new Map(rows.map((r) => [r.id, r.user.name]));
 }
 
-function present(ctx: AuthContext, row: CommentRow, names: Map<string, string>, valueHidden: boolean) {
+function present(ctx: AuthContext, row: CommentRow, names: Map<string, string>, avatars: Map<string, string | null>, valueHidden: boolean) {
   const deleted = row.deletedAt !== null;
   const mine = row.authorMembershipId === ctx.membershipId;
   return {
     id: row.id,
     authorMembershipId: row.authorMembershipId,
     authorName: row.authorMembershipId ? (names.get(row.authorMembershipId) ?? null) : null,
+    authorAvatarUrl: row.authorMembershipId ? (avatars.get(row.authorMembershipId) ?? null) : null,
     body: deleted ? null : valueHidden ? textForViewer({ permissionKeys: [] }, row.body) : row.body,
     deleted,
     edited: row.editedAt !== null && !deleted,
@@ -182,9 +184,11 @@ function present(ctx: AuthContext, row: CommentRow, names: Map<string, string>, 
 export async function listComments(ctx: AuthContext, parent: CommentParent, parentId: string) {
   const { valueHidden } = await loadParent(ctx, parent, parentId);
   const rows = await listCommentsForRecord(ctx.organizationId, parent, parentId);
-  const names = await authorNames(ctx.organizationId, rows.map((r) => r.authorMembershipId));
+  const authorIds = rows.map((r) => r.authorMembershipId);
+  const names = await authorNames(ctx.organizationId, authorIds);
+  const avatars = await avatarUrlsFor(ctx.organizationId, authorIds);
   return {
-    comments: rows.map((r) => present(ctx, r, names, valueHidden)),
+    comments: rows.map((r) => present(ctx, r, names, avatars, valueHidden)),
     following: await isFollowing(ctx.organizationId, ctx.membershipId, parent, parentId),
   };
 }
@@ -264,7 +268,7 @@ export async function addComment(
   }
 
   const names = await authorNames(ctx.organizationId, [row.authorMembershipId]);
-  return present(ctx, row, names, loaded.valueHidden);
+  return present(ctx, row, names, await avatarUrlsFor(ctx.organizationId, [row.authorMembershipId]), loaded.valueHidden);
 }
 
 async function loadOwnComment(ctx: AuthContext, commentId: string) {
@@ -302,7 +306,7 @@ export async function editComment(ctx: AuthContext, commentId: string, input: { 
     await tell(ctx, contexts.get(id)!, parent, parentId, commentId, body, "mention");
   }
   const names = await authorNames(ctx.organizationId, [updated.authorMembershipId]);
-  return present(ctx, updated, names, loaded.valueHidden);
+  return present(ctx, updated, names, await avatarUrlsFor(ctx.organizationId, [updated.authorMembershipId]), loaded.valueHidden);
 }
 
 export async function deleteComment(ctx: AuthContext, commentId: string) {
