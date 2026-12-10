@@ -23,7 +23,7 @@ permissions: {} # each job asks for only what it needs
 env:
   AWS_REGION: eu-west-1
   ECR_REPOSITORY: figbloom/crm
-  HOST_NAME_TAG: CrmApp-prod/App/CrmHost
+  DEPLOY_TAG_VALUE: crm # hosts tagged figbloom:ci-deploy=crm; the deploy role reaches no other
 
 jobs:
   image:
@@ -113,7 +113,7 @@ jobs:
         run: |
           command_id=$(aws ssm send-command \
             --document-name AWS-RunShellScript \
-            --targets "Key=tag:Name,Values=$HOST_NAME_TAG" \
+            --targets "Key=tag:figbloom:ci-deploy,Values=$DEPLOY_TAG_VALUE" \
             --comment "CRM deploy $TAG from GitHub run $GITHUB_RUN_ID" \
             --timeout-seconds 600 \
             --parameters "{\"commands\":[\"/opt/figbloom/app/deploy.sh $TAG\"],\"executionTimeout\":[\"1200\"]}" \
@@ -129,6 +129,6 @@ jobs:
             --query 'CommandInvocations[].{instance:InstanceId,status:Status,output:CommandPlugins[0].Output}' --output json
           count=$(aws ssm list-command-invocations --command-id "$command_id" --query 'length(CommandInvocations)' --output text)
           failed=$(aws ssm list-command-invocations --command-id "$command_id" --query "length(CommandInvocations[?Status!='Success'])" --output text)
-          if [ "$count" = "0" ]; then echo "::error::No host matched Name=$HOST_NAME_TAG"; exit 1; fi
+          if [ "$count" = "0" ]; then echo "::error::No host tagged figbloom:ci-deploy=$DEPLOY_TAG_VALUE"; exit 1; fi
           if [ "$failed" != "0" ]; then echo "::error::deploy.sh did not succeed on every host"; exit 1; fi
           echo "Deployed \`$ECR_REPOSITORY:$TAG\` to CRM production" >> "$GITHUB_STEP_SUMMARY"
