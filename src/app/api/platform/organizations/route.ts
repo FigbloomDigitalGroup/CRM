@@ -3,7 +3,20 @@ import { z } from "zod";
 import { handleRoute } from "@/app/api/_lib/handleRoute";
 import { parseJsonBody, parseQueryParams } from "@/app/api/_lib/validation";
 import { requirePlatformApi } from "@/app/api/platform/_lib/platformRoute";
+import { createOrganizationFromConsole, listOrganizationSummaries } from "@/services/platformConsoleService";
 import { listOrganizations, provisionPlatformOrganization } from "@/services/platformOrganizationService";
+import { consoleGate } from "../_console";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Two callers share this address, told apart by the header that only one of them sends:
+ *  - Figbloom's console, a server that sends `x-platform-secret` (ERP/CRM_PLATFORM_CONTRACT.md), gets every CRM
+ *    organisation and can create one;
+ *  - a platform identity signed in to CRM's own console (a session, no secret header) gets the counts view (PL2, FIG-1136)
+ *    and can provision an organisation (PL3).
+ */
+const fromFigbloomConsole = (request: Request) => request.headers.has("x-platform-secret");
 
 const ListQuery = z.object({
   q: z.string().optional(),
@@ -16,9 +29,14 @@ const ListQuery = z.object({
   pageSize: z.coerce.number().int().optional(),
 });
 
-/** Organisations with operational counts only (numbers, no records or values), filtered and paged (PL2). FIG-1136. */
+/** Organisations: the console's summaries, or CRM's own console list with operational counts only (numbers, no records or values). */
 export async function GET(request: Request) {
   return handleRoute(async () => {
+    if (fromFigbloomConsole(request)) {
+      const closed = consoleGate(request);
+      if (closed) return closed;
+      return { organizations: await listOrganizationSummaries() };
+    }
     await requirePlatformApi("platform.organizations.view");
     return listOrganizations(parseQueryParams(new URL(request.url).searchParams, ListQuery));
   });
@@ -31,9 +49,24 @@ const ProvisionBody = z.strictObject({
   ownerEmail: z.string({ error: "The first Management user's email is required." }),
 });
 
-/** Provision an organisation (PL3): seeded defaults, first Management invite. Honours Idempotency-Key. Audited. FIG-1136. */
+const CreateFromConsoleSchema = z.object({
+  name: z.string(),
+  slug: z.string().optional(),
+  adminName: z.string(),
+  adminEmail: z.string(),
+  staffEmail: z.string(),
+});
+
+/** Create an organisation: from Figbloom's console for a customer, or provisioned in CRM's own console (seeded defaults, first Management invite; honours Idempotency-Key; audited). */
 export async function POST(request: Request) {
   return handleRoute(async () => {
+    if (fromFigbloomConsole(request)) {
+      const closed = consoleGate(request);
+      if (closed) return closed;
+      const body = await parseJsonBody(request, CreateFromConsoleSchema);
+      const organization = await createOrganizationFromConsole(body);
+      return NextResponse.json({ organization }, { status: 201 });
+    }
     const platform = await requirePlatformApi("platform.organizations.provision");
     const body = await parseJsonBody(request, ProvisionBody);
     const done = await provisionPlatformOrganization(platform, body, {

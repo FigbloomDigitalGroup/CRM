@@ -9,6 +9,7 @@ import { Avatar, Banner } from "../components/basics";
 import { Menu, Popover, type MenuItem } from "../components/overlays";
 import { useToast } from "../components/toast";
 import { useApi } from "../data/hooks";
+import { followLogoutUrl } from "../data/signOut";
 import { useMyAvatarUrl } from "../data/myAvatar";
 import { useContactSupport } from "../data/supportContext";
 import { useAppearanceOptional } from "../theme/ThemeProvider";
@@ -215,11 +216,14 @@ export function UserMenu({ identity }: { identity: IdentityInfo }) {
 
   async function signOut() {
     setBusy(true);
+    let leaving = false;
     try {
-      await api.call("logout", { params: {} });
+      leaving = followLogoutUrl(await api.call("logout", { params: {} }));
     } finally {
-      router.push("/login");
-      router.refresh();
+      if (!leaving) {
+        router.push("/login");
+        router.refresh();
+      }
     }
   }
 

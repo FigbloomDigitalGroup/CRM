@@ -35,6 +35,9 @@ import { recordSignInEvent } from "./signInEventService";
 import { isTrustedDevice, revokeAllTrustedDevices, signInRequirement } from "./twoStepService";
 import { tenantTwoStep } from "../auth/twoStep/stores";
 import { sendSecurityAlert } from "./securityAlertService";
+import { figbloomSignInEnabled } from "../auth/figbloom/settings";
+import { ensureFigbloomAccount, sendFigbloomConfirmEmail } from "./figbloomSignInService";
+import { memberChanged, userMembershipsChanged } from "./platformMembersService";
 import {
   activateMembershipByInviteToken,
   inspectInviteToken,
@@ -199,6 +202,22 @@ export async function signup(
   }
   if (!name.trim()) {
     throw new ValidationError("Name is required.");
+  }
+
+  // Figbloom sign-in (ERP/CRM_COGNITO_CONTRACT.md): the form's password becomes the person's Figbloom account
+  // password; CRM keeps none. The rest (no organisation, signed straight in) is as below.
+  if (figbloomSignInEnabled()) {
+    if (await adminDb.user.findFirst({ where: { email: { equals: email.trim(), mode: "insensitive" } } })) {
+      throw new ValidationError("An account with this email already exists.");
+    }
+    const account = await ensureFigbloomAccount({ email, name: name.trim(), password, emailProven: false });
+    if (!account.created) {
+      throw new ValidationError("You already have a Figbloom account. Sign in with it.");
+    }
+    const created = await adminDb.user.create({ data: { email, name: name.trim(), identitySub: account.sub } });
+    await sendFigbloomConfirmEmail({ id: created.id, email: created.email, identitySub: account.sub });
+    const session = await createSession(created.id, { client: clientOf(userAgent, ipAddress, place) });
+    return { token: session.token, expiresAt: session.expiresAt, userId: created.id, access: await getAccessState(created.id) };
   }
 
   const passwordHash = await hashPassword(password);
@@ -632,7 +651,8 @@ export async function getInviteInfo(
   // unchanged. An account whose mailbox nobody has proved is handled by `getInviteVerification` and the new verify route.
   return {
     email: membership.user.email,
-    requiresPassword: !membership.user.passwordHash,
+    // with Figbloom sign-in, the password is for a Figbloom account the person doesn't have linked yet
+    requiresPassword: figbloomSignInEnabled() ? !membership.user.identitySub : !membership.user.passwordHash,
   };
 }
 
@@ -655,6 +675,8 @@ export async function acceptMembershipInvite(
       expiresAt: Date;
       userId: string;
       organizationSlug: string;
+      /** Set when the person already had a Figbloom account and must use its password next time. */
+      notice?: string;
     }
   | {
       twoStepRequired: true;
@@ -663,6 +685,7 @@ export async function acceptMembershipInvite(
       challengeExpiresAt: Date;
       userId: string;
       organizationSlug: string;
+      notice?: undefined;
     }
 > {
   const tokenHash = hashInviteToken(token);
@@ -672,14 +695,31 @@ export async function acceptMembershipInvite(
   // permanently unreachable (no password, and the now-burned link can't be
   // retried) if validation failed.
   const preview = await requireUsableInvite(tokenHash);
-  if (needsFreshPassword(preview.user)) {
+  const figbloom = figbloomSignInEnabled();
+  const needsPassword = figbloom ? !preview.user.identitySub : needsFreshPassword(preview.user);
+  if (needsPassword) {
     // An account with a password nobody proved must go through the verify route; it is never accepted on the old password.
-    if (hasUnprovedPassword(preview.user) && !password) throw new InviteEmailNotVerifiedError(token);
+    if (!figbloom && hasUnprovedPassword(preview.user) && !password) throw new InviteEmailNotVerifiedError(token);
     if (!password || !isPasswordStrongEnough(password)) {
       throw new ValidationError(
         `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
       );
     }
+  }
+  // Figbloom sign-in: link (or create) the invitee's Figbloom account before spending the token, so a password the
+  // pool refuses leaves the invite usable. The invite link reached this inbox, which proves the email.
+  let usedExistingFigbloomAccount = false;
+  let linkedNow = false;
+  if (figbloom && needsPassword) {
+    const account = await ensureFigbloomAccount({
+      email: preview.user.email,
+      name: preview.user.name,
+      password: password as string,
+      emailProven: true,
+    });
+    usedExistingFigbloomAccount = !account.created;
+    await adminDb.user.update({ where: { id: preview.user.id }, data: { identitySub: account.sub } });
+    linkedNow = true;
   }
 
   const activated = await activateMembershipByInviteToken(tokenHash);
@@ -688,7 +728,7 @@ export async function acceptMembershipInvite(
   }
   const { membership, user } = activated;
 
-  if (needsFreshPassword(user)) {
+  if (!figbloom && needsFreshPassword(user)) {
     // `password` was already validated above against this same branch.
     const hadUnprovedPassword = Boolean(user.passwordHash);
     const passwordHash = await hashPassword(password as string);
@@ -716,6 +756,10 @@ export async function acceptMembershipInvite(
     entityType: "Membership",
     entityId: membership.id,
   });
+  // the Figbloom platform (ERP PORTAL_CONTRACT.md 4.2; off unless PLATFORM_MEMBERS=on). Linked to their Figbloom
+  // account just now: every organisation they are in can be reported, this one included. Never throws.
+  if (linkedNow) await userMembershipsChanged(user.id);
+  else await memberChanged(membership.organizationId, user.id);
 
   const client = clientOf(userAgent, ipAddress, place);
 
@@ -764,5 +808,8 @@ export async function acceptMembershipInvite(
     expiresAt,
     userId: user.id,
     organizationSlug: organization.slug,
+    ...(usedExistingFigbloomAccount
+      ? { notice: "You already had a Figbloom account: sign in with its password next time." }
+      : {}),
   };
 }

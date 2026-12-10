@@ -20,6 +20,7 @@ import { STAGE3_OPERATIONS } from "./stage3Operations";
 import { STAGE4_OPERATIONS } from "./stage4Operations";
 import { V2_OPERATIONS_D } from "./v2OperationsD";
 import { TEAM_OPERATIONS } from "./teamOperations";
+import { AccountSwitchBodySchema, AccountSwitchResponseSchema } from "./dto/figbloom";
 import {
   ExtendSessionResponseSchema,
   MyProfileSchema,
@@ -333,6 +334,20 @@ export const OPERATIONS: OperationDef[] = [
   ...STAGE4_OPERATIONS,
   ...V2_OPERATIONS_D,
   ...TEAM_OPERATIONS,
+  {
+    method: "post",
+    path: "/api/auth/figbloom-switch",
+    operationId: "switchFigbloomAccount",
+    summary: "The Figbloom bar saw the portal signed in as another account: where to sign in again as it (CRM's session is kept unless that account can get in)",
+    tags: ["Sessions"],
+    body: AccountSwitchBodySchema,
+    response: AccountSwitchResponseSchema,
+    errors: [400, 404, 409],
+    errorNotes: {
+      404: "The Figbloom bar or automatic Figbloom sign-in is off.",
+      409: "ACCOUNT_SWITCH_REFUSED: not this session's account, the portal's account can't use CRM, or CRM switched a moment ago.",
+    },
+  },
 ];
 
 function json(schema: z.ZodType) {

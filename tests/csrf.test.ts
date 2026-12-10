@@ -77,14 +77,29 @@ describe("CSRF middleware (FIG-802)", () => {
     }
   });
 
-  it("only runs on the cookie-authenticated API prefixes", () => {
+  it("runs on the cookie-authenticated API prefixes, the three sign-in pages Figbloom sign-in redirects, and the pages", () => {
     expect(config.matcher).toEqual([
       "/api/orgs/:path*",
       "/api/auth/:path*",
       "/api/me/:path*",
       "/api/session/:path*",
       "/api/platform/:path*",
+      // ERP/CRM_COGNITO_CONTRACT.md: redirected only with COGNITO_SIGN_IN=on; CSRF never applies to them (GET pages)
+      "/login",
+      "/forgot-password",
+      "/reset-password",
+      // ERP PORTAL_CONTRACT.md 5: sign-in without a click and the bar's prerender header, both off by default
+      "/",
+      "/o/:path*",
     ]);
+  });
+
+  it("leaves the sign-in pages and the app's pages alone while Figbloom sign-in and the bar are off (the default)", () => {
+    for (const path of ["/login", "/forgot-password", "/reset-password", "/", "/o/acme/deals?figbloom_company=x"]) {
+      const res = middleware(req(path, { method: "GET" }));
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.status).toBe(200);
+    }
   });
 
   it("protects the personal session endpoints (B1.04): sign-out-others, revoke, extend", () => {

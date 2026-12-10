@@ -5,7 +5,7 @@
 export interface Schemas {
   "ErrorEnvelope": {
     error: string;
-    code: "UNAUTHORIZED" | "FORBIDDEN" | "NO_ACTIVE_MEMBERSHIP" | "SESSION_EXPIRED" | "ACCOUNT_DEACTIVATED" | "AWAITING_ACCESS" | "CSRF_REJECTED" | "REASSIGNMENT_REQUIRED" | "ARCHIVED_READ_ONLY" | "NOT_FOUND" | "VALIDATION_FAILED" | "RATE_LIMITED" | "FEATURE_UNAVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "FILE_UNAVAILABLE" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
+    code: "UNAUTHORIZED" | "FORBIDDEN" | "NO_ACTIVE_MEMBERSHIP" | "ORGANIZATION_SUSPENDED" | "SLUG_TAKEN" | "SESSION_EXPIRED" | "ACCOUNT_DEACTIVATED" | "AWAITING_ACCESS" | "CSRF_REJECTED" | "REASSIGNMENT_REQUIRED" | "ARCHIVED_READ_ONLY" | "NOT_FOUND" | "VALIDATION_FAILED" | "RATE_LIMITED" | "FEATURE_UNAVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "FILE_UNAVAILABLE" | "SERVICE_UNAVAILABLE" | "ACCOUNT_SWITCH_REFUSED" | "INTERNAL_ERROR";
     message: string;
     fieldErrors: Array<{
       path: string;
@@ -64,6 +64,19 @@ export interface Operations {
     };
     response: {
       [key: string]: unknown;
+    };
+  };
+  switchFigbloomAccount: {
+    params: Record<string, never>;
+    query: undefined;
+    body: {
+      portalSub: string;
+      productSub: string;
+      next?: string;
+    };
+    response: {
+      ok: true;
+      location: string;
     };
   };
   login: {
@@ -12392,6 +12405,7 @@ export type OperationId = keyof Operations;
 
 export const operations = {
   acceptInvite: { method: "POST", path: "/api/auth/accept-invite", tag: "Auth", summary: "Accept an organisation invite with its token (and choose a password when the person has none yet).", contentType: "json", errors: [400,401,429], allowedRoles: null },
+  switchFigbloomAccount: { method: "POST", path: "/api/auth/figbloom-switch", tag: "Sessions", summary: "The Figbloom bar saw the portal signed in as another account: where to sign in again as it (CRM's session is kept unless that account can get in)", contentType: "json", errors: [400,404,409], allowedRoles: null },
   login: { method: "POST", path: "/api/auth/login", tag: "Auth", summary: "Sign in with email and password. Every failure is the same generic 401; repeated attempts are rate limited.", contentType: "json", errors: [400,401,429], allowedRoles: null },
   logout: { method: "POST", path: "/api/auth/logout", tag: "Auth", summary: "End the current session and clear the cookie.", contentType: "json", errors: [], allowedRoles: null },
   confirmPasswordReset: { method: "POST", path: "/api/auth/password-reset/confirm", tag: "Auth", summary: "Set a new password with the emailed token.", contentType: "json", errors: [400,401,429], allowedRoles: null },

@@ -35,6 +35,7 @@ import {
 } from "../repositories/memberships";
 import { clearLoginRateLimitForEmail } from "./authService";
 import { buildReassignmentChecklist } from "./reassignmentService";
+import { memberChanged } from "./platformMembersService";
 
 /**
  * Member/role administration (FIG-593). `membership.manage` covers adding,
@@ -152,6 +153,8 @@ export async function inviteMember(
   });
   await emitTeamActivity({ organizationId: ctx.organizationId, eventKey: "MEMBER_CHANGE", actorMembershipId: ctx.membershipId, entityType: "Membership", entityId: membership.id, label: user.name, route: settingsPath("members").slice(1), detail: { action: "INVITED" } });
 
+  // the Figbloom platform (ERP PORTAL_CONTRACT.md 4.2; off unless PLATFORM_MEMBERS=on): a re-invite ends access
+  await memberChanged(ctx.organizationId, user.id);
   return { membershipId: membership.id };
 }
 
@@ -250,6 +253,11 @@ export async function changeMemberRole(
   roleKey: string,
 ) {
   requirePermission(ctx, ASSIGN_ROLE);
+  // Needed: a role change inside CRM makes the role CRM's own (clears adminFromCompany), so without this a company-made
+  // admin could re-assign Management to themselves and keep it after the company level takes it away.
+  if (ctx.membershipId === membershipId) {
+    throw new ValidationError("You cannot change your own role.");
+  }
 
   const membership = await findMembershipById(ctx.organizationId, membershipId);
   if (!membership) {
@@ -288,6 +296,7 @@ export async function changeMemberRole(
   });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return updated;
 }
 
@@ -354,6 +363,7 @@ export async function deactivateMember(ctx: AuthContext, membershipId: string) {
   });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return { ...updated, reassignment };
 }
 
@@ -407,6 +417,7 @@ export async function removeMember(ctx: AuthContext, membershipId: string) {
   await emitTeamActivity({ organizationId: ctx.organizationId, eventKey: "MEMBER_CHANGE", actorMembershipId: ctx.membershipId, entityType: "Membership", entityId: membershipId, label: removedName, route: settingsPath("members").slice(1), detail: { action: "REMOVED" } });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return updated;
 }
 
@@ -470,5 +481,6 @@ export async function reactivateMember(ctx: AuthContext, membershipId: string) {
   });
 
   invalidateMeContext({ organizationId: ctx.organizationId });
+  await memberChanged(ctx.organizationId, membership.userId);
   return updated;
 }

@@ -86,6 +86,7 @@ Operations marked *derived* have their request schema recorded from the route it
 - [Sequence Enrollments](#sequence-enrollments) (5)
 - [Sequences](#sequences) (6)
 - [Session](#session) (2)
+- [Sessions](#sessions) (1)
 - [Settings](#settings) (1)
 - [Social](#social) (4)
 - [Support](#support) (1)
@@ -4867,6 +4868,19 @@ Extend the session's idle expiry (up to the absolute limit).
 - **Credential:** sessionCookie
 - **Returns:** object
 - **Errors:** 401
+
+## Sessions
+
+### `POST /api/auth/figbloom-switch`
+
+`switchFigbloomAccount`
+
+The Figbloom bar saw the portal signed in as another account: where to sign in again as it (CRM's session is kept unless that account can get in)
+
+- **Credential:** sessionCookie
+- **Body:** `portalSub`: string, `productSub`: string, `next`?: string
+- **Returns:** `ok`: boolean, `location`: string
+- **Errors:** 400, 404, 409
 
 ## Settings
 

@@ -4761,3 +4761,46 @@ button[aria-busy="true"] {
 .auth-links + .auth-form {
   margin-top: 16px;
 }
+
+/* ---------------------------------------------------------------------
+   The Figbloom bar (FIGBLOOM_BAR=on, ERP PORTAL_CONTRACT.md 5.4): 48 pixels
+   kept for it across the top from the first paint, staying in view while
+   the page scrolls (below CRM's own dialogs, above its content). CRM's
+   sidebar and anything sticky sit under it, so nothing is cut off. With
+   the bar off none of this applies.
+   ------------------------------------------------------------------- */
+
+.figbloom-bar {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 800;
+  height: var(--figbloom-bar-height, 48px);
+  flex-shrink: 0;
+  background: var(--bg-card);
+}
+
+/* The new shell (.fb-shell, src/ui/shell): the same 48 pixels kept for the bar, the sidebar sits under it. */
+body:has(.figbloom-bar) .fb-shell {
+  min-height: calc(100vh / var(--fb-zoom, 1) - var(--figbloom-bar-height, 48px));
+}
+
+body:has(.figbloom-bar) .fb-sidebar {
+  top: var(--figbloom-bar-height, 48px);
+  height: calc(100vh / var(--fb-zoom, 1) - var(--figbloom-bar-height, 48px));
+}
+
+/* CRM's own notice under the Figbloom bar when it couldn't switch to Figbloom's account (FigbloomBar.tsx) */
+.figbloom-account-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: 14px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+
+.figbloom-account-notice span {
+  flex: 1;
+}

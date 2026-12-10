@@ -8,6 +8,7 @@ import { setSessionCookie } from "@/app/api/_lib/sessionCookie";
 import { setPendingTwoStepCookie } from "@/app/api/_lib/twoStepCookies";
 import { startSignIn } from "@/services/authService";
 import { TRUSTED_DEVICE_COOKIE_NAME } from "@/services/twoStepService";
+import { figbloomSignInEnabled } from "@/auth/figbloom/settings";
 
 const LoginSchema = z.object({
   email: requiredString("Email and password are required."),
@@ -28,6 +29,11 @@ const LoginSchema = z.object({
  * frozen login page needs no change: it still just follows `organizationSlug`.
  */
 export async function POST(request: Request) {
+  // Figbloom sign-in (ERP/CRM_COGNITO_CONTRACT.md): passwords are checked on Figbloom's sign-in page, not here
+  if (figbloomSignInEnabled()) {
+    const message = "Sign in with your Figbloom account.";
+    return NextResponse.json({ error: message, code: "use_figbloom_sign_in", message, fieldErrors: [] }, { status: 410 });
+  }
   return handleRoute(async () => {
     const body = await parseJsonBody(request, LoginSchema);
     const client = getClientInfo(request);
