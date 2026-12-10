@@ -128,8 +128,11 @@ export async function listActivitiesPage(
   await assertCanAccessLinkedRecords(ctx, ids);
   requirePermission(ctx, "activities.view");
   const paging = resolvePaging(request);
-  const { items, total } = await listActivitiesWithCount(ctx.organizationId, { ...ids, take: paging.take, skip: paging.skip });
-  return buildPage(await withAuthorAvatars(ctx.organizationId, items), total, paging);
+  let avatars = new Map<string, string | null>();
+  const { items, total } = await listActivitiesWithCount(ctx.organizationId, { ...ids, take: paging.take, skip: paging.skip }, async (tx, rows) => {
+    avatars = await avatarUrlsFor(ctx.organizationId, rows.map((r) => r.authorMembershipId), tx);
+  });
+  return buildPage(items.map((r) => ({ ...r, authorAvatarUrl: avatars.get(r.authorMembershipId) ?? null })), total, paging);
 }
 
 /**

@@ -4,7 +4,7 @@ import sharp from "sharp";
 import type { AuthContext } from "../auth/context";
 import { NotFoundError, ValidationError, type ValidationIssue } from "../auth/errors";
 import { adminDb } from "../db/adminClient";
-import { withOrgContext } from "../db/orgScopedClient";
+import { withOrgContext, type OrgScopedClient } from "../db/orgScopedClient";
 import { recordAuditEvent } from "../repositories/auditEvents";
 import { getFileById, updateFileRecord } from "../repositories/files";
 import { getStorageDriver } from "../storage";
@@ -53,10 +53,13 @@ export interface AvatarView {
 export async function avatarViewsFor(
   organizationId: string,
   people: readonly { membershipId: string; name: string }[],
+  /** Pass the open transaction when the caller already holds one, so no second connection is taken. */
+  existingTx?: OrgScopedClient,
 ): Promise<Map<string, AvatarView>> {
   const out = new Map<string, AvatarView>();
   if (people.length === 0) return out;
-  const rows = await withOrgContext(organizationId, async (tx) => {
+  const run = existingTx ? <R>(fn: (tx: OrgScopedClient) => Promise<R>) => fn(existingTx) : <R>(fn: (tx: OrgScopedClient) => Promise<R>) => withOrgContext(organizationId, fn);
+  const rows = await run(async (tx) => {
     const members = await tx.membership.findMany({
       where: { organizationId, id: { in: people.map((p) => p.membershipId) } },
       select: { id: true, avatarFileId: true, avatarUpdatedAt: true },
@@ -105,9 +108,10 @@ export async function avatarViewsFor(
 export async function avatarUrlsFor(
   organizationId: string,
   membershipIds: readonly (string | null | undefined)[],
+  existingTx?: OrgScopedClient,
 ): Promise<Map<string, string | null>> {
   const ids = [...new Set(membershipIds.filter((id): id is string => Boolean(id)))];
-  const views = await avatarViewsFor(organizationId, ids.map((membershipId) => ({ membershipId, name: "" })));
+  const views = await avatarViewsFor(organizationId, ids.map((membershipId) => ({ membershipId, name: "" })), existingTx);
   return new Map(ids.map((id) => [id, views.get(id)?.url ?? null]));
 }
 
